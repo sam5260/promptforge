@@ -46,10 +46,14 @@ from the lists below and recorded in `CHANGELOG.md`.
       losing history.
 - [x] README redesign: project identity, installation paths, verified example,
       documentation index.
-- [x] GitHub presentation: issue forms, PR template, social preview, About
-      description and topics, private vulnerability reporting.
+- [x] GitHub presentation: issue forms, PR template, social preview image
+      (`.github/social-preview.png`; GitHub's repository Settings upload is a
+      manual UI step), About description and topics, private vulnerability
+      reporting (enabled).
 - [x] CI: docs link-check, packaging validation, pinned Action versions,
-      Dependabot, branch protection.
+      Dependabot, branch protection on `master` (no force pushes or deletions;
+      the four CI checks are required on pull requests; admin bypass enabled
+      for the solo maintainer).
 - [ ] **Seven-host live-browser smoke test** — blocks the `v2.0.1` tag. See
       [Blocked](#blocked).
 

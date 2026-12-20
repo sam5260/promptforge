@@ -171,7 +171,9 @@ Bump them together in the release commit.
 
 Actions are pinned to full commit SHAs with the release tag in a comment.
 Dependabot checks `github-actions` weekly. The workflow has read-only
-permissions and no release or deploy steps.
+permissions and no release or deploy steps. `master` is protected: force
+pushes and deletions are blocked, and the four CI checks are required before
+a pull request can merge (admin bypass is enabled for the solo maintainer).
 
 ## Adding a feature
 
