@@ -41,7 +41,7 @@ jobs:
         run: make test
       - name: Run unit tests (Windows)
         if: runner.os == 'Windows'
-        run: py -3 -m unittest discover -s tests
+        run: python -m unittest discover -s tests
       - name: Lint specs
         run: python forge.py lint
 
