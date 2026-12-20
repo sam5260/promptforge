@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: windows-latest
+            python: "3.12"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Show tool versions
+        run: |
+          python --version
+          node --version
+      - name: Run unit tests (Ubuntu)
+        if: runner.os == 'Linux'
+        run: make test
+      - name: Run unit tests (Windows)
+        if: runner.os == 'Windows'
+        run: py -3 -m unittest discover -s tests
+      - name: Lint specs
+        run: python forge.py lint

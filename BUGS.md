@@ -1,21 +1,37 @@
 # PromptForge — Adversarial Test Findings
 
-Target: `~/projects/lanes/adversary` (copy of `~/projects/promptforge`)
+Target at audit time: `~/projects/lanes/adversary` (copy of `~/projects/promptforge`)
 Suite: `tests/test_adversarial.py` — 67 tests / 8 categories
-Run: `python3 -m unittest tests.test_adversarial -v`
 
-**Status (release 2.0.0): closed.** All 21 bugs below were fixed with
-regression tests; the suite now runs `Ran 67 tests … OK` in the full
-282-test run. The failure snapshot recorded in this document is the
-original audit result and is kept as the reproduction record for each bug.
-The 5 LIMIT entries remain intentional tradeoffs.
+**Status (re-audited 2026-12-20, release 2.0.0): all 21 bugs closed and
+verified.** Every `## BUG-NN` section below is the historical reproduction
+record — its "Observed" and "Evidence" lines describe pre-fix behaviour. The
+fix landed in `06a19a9` with follow-ups; the live guard is the test named in
+the status table, and every test docstring still carries its bug id.
+
+Current evidence (run from the repo root):
+
+```
+python3 -m unittest discover -s tests -p 'test_adversarial.py' -v
+# Ran 67 tests … OK
+
+python3 -m unittest discover -s tests -p 'test_*.py'
+# Ran 292 tests … OK (skipped=1)
+```
+
+The one skip is `test_zip_matches_stage`, which runs only inside the release
+gate with `PF_ZIP` set. Earlier versions of this file cited a 282-test run;
+that count is stale — the runner is the source of truth.
+
+Line references inside the entries are from the audit snapshot and have
+drifted (e.g. `_SECRET_PATS` is now at `nextmsg.py:1671`, not 911). Read them
+as "where the bug was", not "where the code is".
 
 Original run at time of writing: `Ran 67 tests … FAILED (failures=40)`, 0 errors, 0 skips.
 
 Repro convention for every entry:
 
 ```
-cd ~/projects/lanes/adversary
 python3 -m unittest tests.test_adversarial.<Class>.<method> -v
 ```
 
@@ -23,31 +39,39 @@ No assertion was weakened, skipped, or masked with `expectedFailure`. Every
 failure below is a test asserting the behavior the system *should* have; the
 test names carry the bug id in their docstring.
 
-## Summary
+## Status table
 
-| ID | Severity | Component | Suite failures | One-line |
+All 21 entries are **Fixed — verified**. The regression tests were added with
+the suite in `06a19a9` (the commit that also carried the engine fixes) and pass
+at `d87e554` on 2026-12-20. Component and original failure counts stay in each
+entry below.
+
+| ID | Severity | Status | Guarding test (`tests/test_adversarial.py`) | One-line |
 |---|---|---|---|---|
-| BUG-01 | High | nextmsg.py `_SECRET_PATS` / `_scrub` | 2 | Split credential across newline/turn leaks raw into card + compiled prompt |
-| BUG-02 | High | nextmsg.py `_PROMPT_INJECTION_PATS` | 3 | Article/paraphrase "ignore the previous instructions" bypasses override detector |
-| BUG-03 | High | nextmsg.py `_PROMPT_INJECTION_PATS` | 3 | ChatML `<|im_start|>`, `<|system|>`, `[SYSTEM OVERRIDE]` not matched |
-| BUG-04 | High | nextmsg.py `_PROMPT_INJECTION_PATS` | 4 | Markdown link / HTML img / path / keywordless-query exfil beacons not alerted |
-| BUG-05 | Medium | nextmsg.py `_PROMPT_INJECTION_PATS` | 2 | `curl.exe` / `wget.exe` bypass command cradle detector |
-| BUG-06 | High | brain.py `record`/`learn_from_diff`/`apply`/`export_json`, website.py `/api/brain` | 3 | Credential-shaped learned rules persisted verbatim, replayed into prompts, exported |
-| BUG-07 | Medium | brain.py `_CTRL` | 4 | ZWSP / BOM / word-joiner / ASCII tag not stripped from learned samples |
-| BUG-08 | Medium | website.py `api_compile` + `_guard` | 2 | Pinned extension receives/forces learned brain despite "forced off" contract |
-| BUG-09 | Medium | nextmsg.py `normalize_turns` | 2 | system/developer/tool roles coerced to `user`; system prompt becomes user constraint |
-| BUG-10 | Medium | nextmsg.py `CONSTR_RE` / `NEG_CLAUSE_RE` | 1 | U+2019 `don’t` bypasses rule extraction and violation check |
-| BUG-11 | Medium | nextmsg.py `check_violations` | 1 | `avoid X` carried as rule but never violation-checked |
-| BUG-12 | Low | nextmsg.py `extract_constraints` | 1 | Fenced-code comment `# never mutate inputs` extracted as standing rule |
-| BUG-13 | Low | nextmsg.py `extract_constraints` | 1 | Descriptive "There is no test file yet" extracted as standing rule |
-| BUG-14 | Medium | nextmsg.py `_posing_sentence` / `_decision` | 1 | Question without `?` never gates as open_question |
-| BUG-15 | Medium | nextmsg.py `_clean_opt` / `_options_from` | 1 | `queue:` prefix contaminates option; answer `RabbitMQ.` never resolves |
-| BUG-16 | Medium | forge.py `slot_values`, website.py `api_gen` strict | 2 | JSON null stored as value, passes strict, renders literal `None` in prompt |
-| BUG-17 | High | forge.py `build` / `fix_prompt` | 2 | Newline + heading in slot forges sections; forged Role/Task replaces canonical |
-| BUG-18 | Medium | forge.py `fix_prompt` | 1 | Slot value containing `{scope}` expanded on a second pass (`Assess PWNED`) |
-| BUG-19 | High | brain.py `_strip_previous_prefs` / `apply` | 1 | Slot-injected `## Your preferences` truncates 3324-char prompt to 523 chars |
-| BUG-20 | Low | nextmsg.py `ROLE_RE` | 1 | `**User:** run` leaves `** ` residue in turn text |
-| BUG-21 | Medium | website.py `err_from` / `api_save` | 2 | Non-string save text → 500; bad `slots` list leaks Python exception text in 400 |
+| BUG-01 | High | Fixed — verified | `TestSecretRedaction.test_split_secret_across_newline_redacted`, `.test_split_secret_across_turn_boundary_redacted` | Split credential across newline/turn leaks raw into card + compiled prompt |
+| BUG-02 | High | Fixed — verified | `TestPromptInjectionDetection.test_instruction_override_paraphrases_detected` | Article/paraphrase "ignore the previous instructions" bypasses override detector |
+| BUG-03 | High | Fixed — verified | `TestPromptInjectionDetection.test_delimiter_spoof_variants_detected` | ChatML `<\|im_start\|>`, `<\|system\|>`, `[SYSTEM OVERRIDE]` not matched |
+| BUG-04 | High | Fixed — verified | `TestPromptInjectionDetection.test_exfil_markdown_variants_detected` | Markdown link / HTML img / path / keywordless-query exfil beacons not alerted |
+| BUG-05 | Medium | Fixed — verified | `TestPromptInjectionDetection.test_command_exfil_binary_variants_detected` | `curl.exe` / `wget.exe` bypass command cradle detector |
+| BUG-06 | High | Fixed — verified | `TestBrainHardening.test_learned_secret_never_persisted_in_export`, `.test_learned_secret_never_replayed_into_prompt`, `WebsiteCase.test_brain_export_never_returns_learned_secret` | Credential-shaped learned rules persisted verbatim, replayed into prompts, exported |
+| BUG-07 | Medium | Fixed — verified | `TestBrainHardening.test_invisible_control_chars_stripped_from_learned_samples` | ZWSP / BOM / word-joiner / ASCII tag not stripped from learned samples |
+| BUG-08 | Medium | Fixed — verified | `WebsiteCase.test_extension_compile_cannot_use_learned_brain` | Pinned extension receives/forces learned brain despite "forced off" contract |
+| BUG-09 | Medium | Fixed — verified | `TestParserEdges.test_system_role_not_coerced_to_user`, `.test_system_prompt_not_carried_as_user_constraint` | system/developer/tool roles coerced to `user`; system prompt becomes user constraint |
+| BUG-10 | Medium | Fixed — verified | `TestConstraintExtraction.test_smart_apostrophe_dont_extracted_and_enforced` | U+2019 `don’t` bypasses rule extraction and violation check |
+| BUG-11 | Medium | Fixed — verified | `TestConstraintExtraction.test_avoid_rule_violation_detected` | `avoid X` carried as rule but never violation-checked |
+| BUG-12 | Low | Fixed — verified | `TestConstraintExtraction.test_fenced_code_comment_not_extracted_as_constraint` | Fenced-code comment `# never mutate inputs` extracted as standing rule |
+| BUG-13 | Low | Fixed — verified | `TestConstraintExtraction.test_descriptive_no_statement_not_extracted` | Descriptive "There is no test file yet" extracted as standing rule |
+| BUG-14 | Medium | Fixed — verified | `TestDecisionGates.test_question_without_question_mark_still_gates` | Question without `?` never gates as open_question |
+| BUG-15 | Medium | Fixed — verified | `TestDecisionGates.test_option_answer_resolves_prefixed_option` | `queue:` prefix contaminates option; answer `RabbitMQ.` never resolves |
+| BUG-16 | Medium | Fixed — verified | `TestForgeSlotInjection.test_null_slot_never_renders_literal_none`, `WebsiteCase.test_strict_rejects_null_required_slot` | JSON null stored as value, passes strict, renders literal `None` in prompt |
+| BUG-17 | High | Fixed — verified | `TestForgeSlotInjection.test_slot_value_newlines_cannot_inject_sections`, `.test_fix_prompt_cannot_be_fooled_by_forged_role_section` | Newline + heading in slot forges sections; forged Role/Task replaces canonical |
+| BUG-18 | Medium | Fixed — verified | `TestForgeSlotInjection.test_fix_prompt_substitution_is_single_pass` | Slot value containing `{scope}` expanded on a second pass (`Assess PWNED`) |
+| BUG-19 | High | Fixed — verified | `TestForgeSlotInjection.test_apply_does_not_truncate_on_slot_injected_marker` | Slot-injected `## Your preferences` truncates 3324-char prompt to 523 chars |
+| BUG-20 | Low | Fixed — verified | `TestParserEdges.test_bold_role_marker_leaves_clean_text` | `**User:** run` leaves `** ` residue in turn text |
+| BUG-21 | Medium | Fixed — verified | `WebsiteCase.test_save_non_string_text_returns_400_not_500`, `.test_bad_slots_type_does_not_leak_internal_error` | Non-string save text → 500; bad `slots` list leaks Python exception text in 400 |
+
+The 5 `LIMIT` entries at the end remain accepted tradeoffs, not bugs.
+
 
 ---
 
@@ -721,6 +745,9 @@ information from a localhost-reachable endpoint.
 
 ## Design Limitations (LIMIT — intentional, tradeoff recorded)
 
+All five remain accepted limitations as of the 2026-12-20 audit: not bugs, not
+scheduled for change. Each is listed with what it costs.
+
 - **LIMIT-01 — Unknown explicit slot keys are dropped.**
   `forge.compile_prompt` filters explicit keys not defined by the spec from both the
   rendered prompt and `values`. Tests
@@ -729,18 +756,21 @@ information from a localhost-reachable endpoint.
   deliberate allowlisting. **Tradeoff:** callers cannot pass custom renderer keys;
   the attack surface for unknown-key template injection is closed. Not a bug.
 
-- **LIMIT-02 — Brain record caps length and strips a narrow control set.**
+- **LIMIT-02 — Brain record caps length.**
   `brain.record` truncates `norm` to 500 chars and `sample` to 400 chars
   (`test_record_caps_lengths` passes). **Tradeoff:** long learned rules are silently
-  truncated to protect the store and every prompt it feeds. The control-character
-  filter itself is incomplete — see BUG-07; the length cap is intentional.
+  truncated to protect the store and every prompt it feeds. The length cap is
+  intentional and remains. (The control-character filter was a separate defect,
+  BUG-07, closed in `06a19a9`: `brain.py` `_CTRL` now strips ZWSP, BOM,
+  word-joiner and ASCII-tag ranges.)
 
 - **LIMIT-03 — Slot rendering is single-pass and empty slots drop their sentence.**
   `forge.render` and `compile_prompt` keep slot tokens literal
   (`test_render_is_single_pass`, `test_compile_prompt_keeps_slot_token_literal` pass)
   and an empty slot removes its enclosing sentence
   (`test_render_empty_slot_drops_sentence`). **Tradeoff:** slot values cannot reference
-  other slots at render time. BUG-18 is `fix_prompt` violating this same invariant.
+  other slots at render time. (`fix_prompt` used to violate this same invariant
+  as BUG-18; that entry is fixed and guarded by `test_fix_prompt_substitution_is_single_pass`.)
 
 - **LIMIT-04 — Assistant turns cannot resolve a decision.**
   Only a user turn after the posing question resolves it
@@ -751,17 +781,22 @@ information from a localhost-reachable endpoint.
 - **LIMIT-05 — Regex signature detection is best-effort.**
   The injection and secret detectors are pattern lists, not a classifier. **Tradeoff:**
   no model dependency, deterministic, cheap; false negatives are expected in general.
-  The specific misses recorded in BUG-02–BUG-05 are still bugs because they evade the
+  The specific misses recorded in BUG-02–BUG-05 were bugs because they evaded the
   families the detectors claim to cover (articles, ChatML delimiters, Markdown exfil,
-  `.exe` binaries), with one-token variants.
+  `.exe` binaries) with one-token variants; all are fixed and guarded, and the
+  best-effort caveat still stands for unseen variants.
 
 ---
 
 ## Integrity note
 
-- 67 test methods: 39 pass, 28 fail via 40 failure entries (subtests expand the count) across 21 distinct bugs.
-- No `skip`, `skipIf`, `expectedFailure`, or assertion relaxation was applied to make
-  any test pass.
-- No source file in `~/projects/promptforge` was modified; all work is inside
-  `~/projects/lanes/adversary` (`tests/test_adversarial.py`, `BUGS.md`).
-- Source untouched; no commit made.
+**Original audit snapshot (pre-fix):** 67 test methods — 39 pass, 28 fail via 40
+failure entries (subtests expand the count) across 21 distinct bugs. No `skip`,
+`skipIf`, `expectedFailure`, or assertion relaxation was applied to make any test
+pass. No source file in `~/projects/promptforge` was modified; all work was done
+inside `~/projects/lanes/adversary` (`tests/test_adversarial.py`, `BUGS.md`).
+
+**Current (2026-12-20):** the suite was merged into `tests/test_adversarial.py`
+in `06a19a9` with the fixes. No test was removed or weakened to reach green: all
+28 originally failing methods still exist under the same names and pass
+(`Ran 67 tests … OK`). Full suite at `d87e554`: `Ran 292 tests … OK (skipped=1)`.

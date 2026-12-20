@@ -19,14 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Same exclusion contract as scripts/package.sh.
 DIRS_ANY = {".git", "__pycache__", "fixtures", ".playwright-mcp",
-            ".pytest_cache", ".mypy_cache"}
+            ".pytest_cache", ".mypy_cache", "node_modules"}
 DIRS_ROOT = {"outputs", "tmp", "prompts", "dist", ".venv", "venv",
              "node_modules"}
 FILES_ANY = {"my.txt", "brain.db", "brain.db-wal", "brain.db-shm",
              ".DS_Store", "Thumbs.db"}
 
 REQUIRED = [
-    "README.md", "Makefile", "run.sh", "nextmsg.py", "forge.py",
+    "LICENSE", "README.md", "Makefile", "run.sh", "nextmsg.py", "forge.py",
     "website.py", "brain.py", "context_parser.py", ".gitignore",
     "Open Website.bat", "scripts/package.sh", "tests/test_packaging.py",
     "extension/manifest.json", "specs", "web", "eval",
