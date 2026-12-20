@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PromptForge — AI Prompt Giver</title>
+<style>
+:root {
+  --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --line: #2d3646;
+  --fg: #e6edf3; --dim: #8b98a9; --acc: #4da3ff; --ok: #3fb950;
+  --bad: #f85149; --warn: #d29922; --mono: Consolas, "Cascadia Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; width: 430px; min-height: 520px; background: var(--bg); color: var(--fg);
+  font: 13px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; padding: 14px;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px;
+}
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand h1 { font-size: 15px; margin: 0; font-weight: 700; letter-spacing: 0.2px; }
+.engine-pill {
+  font: 10px var(--mono); padding: 2px 8px; border-radius: 12px;
+  border: 1px solid var(--line); color: var(--dim);
+}
+.engine-pill.live { color: var(--ok); border-color: var(--ok); }
+.top-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+button {
+  background: var(--acc); color: #04121f; border: 0; border-radius: 7px;
+  padding: 8px 13px; font: 600 12px inherit; cursor: pointer;
+}
+button:hover { filter: brightness(1.1); }
+button.ghost {
+  background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+  font-weight: 500;
+}
+button.ok-btn { background: var(--ok); color: #04121f; }
+.status { font: 11px var(--mono); color: var(--dim); margin-bottom: 8px; }
+.err { font: 12px var(--mono); color: var(--bad); margin: 8px 0; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.badge {
+  font: 10px var(--mono); color: var(--dim); border: 1px solid var(--line);
+  border-radius: 14px; padding: 2px 9px;
+}
+.badge.state {
+  color: #04121f; background: var(--acc); border-color: var(--acc); font-weight: 700;
+}
+.badge.call { color: var(--warn); border-color: var(--warn); }
+.tabs { display: flex; gap: 6px; margin-bottom: 8px; }
+.tab {
+  flex: 1; text-align: center; padding: 6px 8px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px; font: 600 11px var(--mono);
+  color: var(--dim); cursor: pointer;
+}
+.tab.active {
+  color: var(--acc); border-color: var(--acc); background: var(--panel2);
+}
+.out-box {
+  width: 100%; min-height: 155px; background: var(--panel2); color: #fff;
+  border: 1px solid var(--line); border-radius: 8px; padding: 10px;
+  font: 12px/1.55 var(--mono); resize: vertical; outline: none;
+}
+.out-box:focus { border-color: var(--acc); }
+.inject-bar {
+  display: flex; gap: 8px; margin: 8px 0 12px;
+}
+.sect {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+  padding: 9px 11px; margin-bottom: 8px;
+}
+.sect h3 {
+  margin: 0 0 6px; font: 700 10px var(--mono); letter-spacing: 1px;
+  color: var(--dim); text-transform: uppercase;
+}
+ul.items { margin: 0; padding: 0; list-style: none; }
+ul.items li {
+  padding: 4px 0; border-bottom: 1px dashed var(--line); font-size: 12px;
+}
+ul.items li:last-child { border-bottom: 0; }
+.q { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+.viol-item { color: var(--bad); }
+details { margin-top: 8px; }
+summary {
+  cursor: pointer; font: 11px var(--mono); color: var(--dim); margin-bottom: 6px;
+}
+textarea.manual {
+  width: 100%; min-height: 85px; background: var(--panel); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 7px; padding: 8px;
+  font: 11px/1.45 var(--mono); resize: vertical;
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>PromptForge</h1>
+    <span class="engine-pill" id="engine-pill">standby</span>
+  </div>
+  <button class="ghost" id="open-sidepanel" title="Open in Side Panel">Side Panel</button>
+</header>
+
+<div class="top-actions">
+  <button id="scan-btn" style="flex:1">⚡ Analyze Active AI Chat</button>
+  <button class="ghost" id="manual-btn">Analyze Paste</button>
+</div>
+
+<div class="status" id="status">Reads ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok…</div>
+<div class="err" id="err"></div>
+
+<div id="result-area" hidden>
+  <div class="badges">
+    <span class="badge state" id="b-state"></span>
+    <span class="badge" id="b-turns"></span>
+    <span class="badge" id="b-platform"></span>
+    <span class="badge call" id="b-call" hidden>YOUR CALL — pick an option</span>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" id="tab-prompt">Full Prompt (Recommended)</div>
+    <div class="tab" id="tab-msg">Quick Next Message</div>
+  </div>
+
+  <textarea class="out-box" id="out-box" spellcheck="false"></textarea>
+
+  <div class="inject-bar">
+    <button class="ok-btn" id="inject-btn" style="flex:1">↳ Insert into AI Chat</button>
+    <button class="ghost" id="copy-btn">Copy</button>
+  </div>
+
+  <div class="sect" id="sec-alert-sect" hidden>
+    <h3>🛡️ Security Alerts (Injection / Smuggling)</h3>
+    <ul class="items" id="sec-alert-list"></ul>
+  </div>
+
+  <div class="sect" id="viol-sect" hidden>
+    <h3>Violations Detected</h3>
+    <ul class="items" id="viol-list"></ul>
+  </div>
+
+  <div class="sect">
+    <h3>Why This Prompt</h3>
+    <ul class="items" id="why-list"></ul>
+  </div>
+
+  <div class="sect">
+    <h3>Standing Constraints Carried</h3>
+    <ul class="items" id="cons-list"></ul>
+  </div>
+
+  <div class="sect">
+    <h3>Alternatives (Click to Use)</h3>
+    <ul class="items" id="alt-list"></ul>
+  </div>
+</div>
+
+<details id="manual-drawer">
+  <summary>Or paste raw chat transcript manually</summary>
+  <textarea class="manual" id="manual-tx" placeholder="user: Build auth middleware. Never touch config.py.&#10;assistant: Updated auth.py and config.py."></textarea>
+</details>
+
+<script src="popup.js"></script>
+</body>
+</html>

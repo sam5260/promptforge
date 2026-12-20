@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "PromptForge — AI Chat Analyzer & Prompt Giver",
+  "version": "2.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuT1VJ38+dwx8D8yiA0JggYiPEgktb+HieA5/slDYBGSw5BrRm0hH0h1oVSn6Cd67OYaSPC0RB4LBqmCyTmK9XTaBAUVUd9HZQRLEyIafes/HzXk6qdN9sixEbGdOvTTQz5G8idN1/1pRZJoJjXqLqghsUPIEdEhw9Yxml2o+nFWrHIdfVU6sOCHFJEO5p1bTQ7/S6FS0rY61xMh1g4ce5gkhagj9WKYTnZImR8XBZB4MmlzFO27t93gzrHIHc4JXdoWpB1jMVEL2vUZA+xRLJl9xHcEhcdaztc58Czo12swAnLswb3e1PYhBk+uNPtpwisFDzuPw38vy+njawdQmNQIDAQAB",
+  "description": "Reads your active AI chat (ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok) and gives the exact next prompt to send. 100% local & private.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "sidePanel",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://localhost:8765/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "PromptForge — Analyze AI Chat",
+    "default_popup": "popup.html"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; connect-src 'self' http://127.0.0.1:8765 http://localhost:8765"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*",
+        "https://chat.deepseek.com/*",
+        "https://www.perplexity.ai/*",
+        "https://grok.com/*",
+        "https://x.com/i/grok*",
+        "https://copilot.microsoft.com/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

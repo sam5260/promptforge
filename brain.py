@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import forge
+import nextmsg
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / "brain.db"
@@ -107,7 +108,10 @@ def _decayed(count, last_seen_ts, now=None):
     return round(count * (0.5 ** (days / HALF_LIFE_DAYS)), 2)
 
 
-_CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+_CTRL = re.compile(
+    r"[\x00-\x08\x0b-\x1f\x7f"
+    r"\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff"
+    r"\U000e0000-\U000e007f]")
 
 
 def record(kind, spec_id, norm, sample):
@@ -119,6 +123,10 @@ def record(kind, spec_id, norm, sample):
     norm = _CTRL.sub("", _norm(norm))[:500]
     sample = _CTRL.sub(" ", str(sample))
     sample = re.sub(r"\s+", " ", sample).strip()[:400]
+    # a learned rule must never persist a credential into the store,
+    # the export, or a future compiled prompt
+    norm = nextmsg.redact_secrets(norm)
+    sample = nextmsg.redact_secrets(sample)
     if not norm or not sample:
         return None
     now = int(time.time())
@@ -262,6 +270,9 @@ def export_json():
         rows = [dict(r) for r in con.execute(
             "SELECT id, kind, spec_id, sample, count, created_ts, last_seen_ts "
             "FROM events ORDER BY id")]
+    for r in rows:
+        r["sample"] = nextmsg.redact_secrets(nextmsg.sanitize_untrusted_text(
+            str(r.get("sample") or ""))[0])
     return json.dumps({"format": "promptforge-brain-v1", "exported": int(time.time()),
                        "patterns": rows}, indent=2, ensure_ascii=False)
 
@@ -280,8 +291,13 @@ def slot_prefs(spec_id, as_of=None):
 
 
 def _strip_previous_prefs(text):
-    idx = text.find("## Your preferences")
-    return text[:idx].rstrip() if idx != -1 else text
+    """drop the previously appended section only when the marker is a real
+    heading line — never a mid-line match coming from a slot value."""
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == "## Your preferences":
+            return "\n".join(lines[:i]).rstrip()
+    return text
 
 
 def apply(spec_id, prompt, use_learned=True, as_of=None):

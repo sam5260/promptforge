@@ -4,6 +4,33 @@ Free, offline, private **next-message engine** with a prompt-builder
 workbench behind it. Pure Python standard library — no accounts, no cloud,
 no telemetry, ₹0.
 
+## Quick start
+
+**Termux / Linux / macOS**
+
+```
+bash run.sh                 # → http://127.0.0.1:8765/
+./run.sh --no-open          # server only (executable launcher)
+make serve                  # same thing, via make
+```
+
+`run.sh` is the portable launcher; it `cd`s to the repo and
+`exec python3 website.py "$@"`. Its shebang is `/bin/sh`, which exists on
+both Termux and Linux (Termux has no `/usr/bin/env`). Keep it executable
+(`chmod +x run.sh`).
+
+**Windows**
+
+Double-click `Open Website.bat`, or:
+
+```
+py -3 website.py
+```
+
+The `.bat` resolves a real Python 3 (full install path, then `where.exe`),
+sets `NoDefaultCurrentDirectoryInExePath=1` so a dropped `python.bat`
+cannot hijack startup, and prints an install hint when Python is missing.
+
 ## The job
 
 Paste a full chat transcript. Get the **next message you send to the same
@@ -16,8 +43,13 @@ python nextmsg.py chat.txt --json     # machine-readable card
 python nextmsg.py --score fixtures    # score against the pass bar
 ```
 
-Web: `python website.py` → **http://127.0.0.1:8765/next** — one paste box,
-one result card.
+Web: `bash run.sh` → **http://127.0.0.1:8765/next** — one paste box,
+one result card (with both the quick next-message and the full compiled prompt).
+
+Browser Extension (Edge & Chrome MV3): load `extension/` unpacked at
+`edge://extensions` or `chrome://extensions` — scrapes your active AI chat
+(ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok, Copilot), analyzes the
+full conversation, and inserts the next prompt directly into the AI input box.
 
 ## The invariant
 
@@ -34,15 +66,21 @@ picks nothing — that is a hard gate, not a score. The pass bar:
 | beats the `Continue.` baseline | strictly better |
 
 Fixtures live in `fixtures/` (git-ignored — real chats carry secrets;
-`SCHEMA.md` and `PASSBAR.md` are the public format and bar). The bar is
-written down *before* the run; fixtures are never tuned after a run starts.
-A failed run is a result, not an inconvenience.
+`SCHEMA.md` and `PASSBAR.md` are the public format and bar). They are also
+**excluded from every release artifact**. The bar is written down *before*
+the run; fixtures are never tuned after a run starts. A failed run is a
+result, not an inconvenience.
 
 Latest: intent 10/10, constraints 10/10, invented 0, violations 10/10
 exact, `Continue.` scores 1/10. Message quality (report-only, ≤ 3 word
 edits vs what you actually sent): 1/10 sendable, 9 edit-misses, 0 worse
 than `Continue.` — the engine classifies faithfully but words its
-messages differently than you do. 173 tests.
+messages differently than you do.
+
+Test count: `make test` is the source of truth. At the time of writing the
+suite runs **188 tests** — the 178 the engine shipped with plus 10 packaging
+checks in `tests/test_packaging.py`. Read the number from the runner, not
+from this line.
 
 ## How it reads a chat
 
@@ -97,14 +135,15 @@ Nine field specs ship (`specs/*.json`) plus a universal fallback.
 ## Web app
 
 ```
-python website.py          # opens http://127.0.0.1:8765/
-python website.py --no-open
+bash run.sh                # opens http://127.0.0.1:8765/
+bash run.sh --no-open      # server only
+python website.py --port 9000
 ```
 
-or double-click `Open Website.bat`. `/` is the builder UI, `/next` is the
-next-message card. Same engine as the CLI, same localhost-only guard
-(DNS-rebinding Host allowlist, JSON-only POSTs, cross-origin POST
-rejection).
+On Windows, double-click `Open Website.bat` (or `py -3 website.py`). `/` is
+the builder UI, `/next` is the next-message card. Same engine as the CLI,
+same localhost-only guard (DNS-rebinding Host allowlist, JSON-only POSTs,
+cross-origin POST rejection).
 
 ## The brain (local learning)
 
@@ -117,7 +156,7 @@ always wins). Nothing is learned until you teach it.
 
 The brain serves the **builder** only today — `nextmsg.py` does not read
 `brain.db` yet. Brain/state for the next-message engine is planned, not
-connected.
+connected. `brain.db` is local state and never ships in a release.
 
 ## Determinism
 
@@ -132,13 +171,44 @@ never shift a hash.
 ## Tests
 
 ```
-python -m unittest discover -s tests
+make test          # full suite — the source of truth for the count
+make score         # nextmsg.py vs the pass bar (needs private fixtures/)
 python forge.py lint
-python nextmsg.py --score fixtures
 ```
 
+Windows: `py -3 -m unittest discover -s tests`.
+
 All tests run against a temp brain database; `tests/test_nextmsg.py`
-re-scores the full fixture bar every run.
+re-scores the full fixture bar every run and skips that block when
+`fixtures/` is absent (it is absent in a release). `make score` says so
+and exits 2 instead of pretending.
+
+## Release
+
+```
+make dist                                  # version from extension/manifest.json (2.0.0)
+bash scripts/package.sh --version 2.0.1    # explicit version
+```
+
+`scripts/package.sh` is the only supported way to cut an artifact. It:
+
+1. **stages** a clean tree at `dist/stage/`, excluding `.git/`,
+   `__pycache__/`, `*.pyc`, `brain.db*`, `fixtures/`, `my.txt`, `prompts/`,
+   `outputs/`, `tmp/`, `dist/`, and editor/OS droppings;
+2. runs the **full test suite from the stage** (with bytecode writes off) —
+   any failure aborts before a zip exists;
+3. writes `dist/promptforge-<version>.zip` with one top-level
+   `promptforge-<version>/` folder, sorted entries, fixed timestamps and
+   preserved exec bits, then prints the sha256, file count and version;
+4. runs `tests/test_packaging.py` against the built zip as a gate — if the
+   zip is readable but carries a private path, the artifact is deleted.
+
+Windows: run it from Git Bash or WSL (`bash scripts/package.sh`); the zip
+itself is platform-neutral.
+
+The same tree and version produce the same bytes on the same Python/zlib
+build. Release zips are deterministic in layout everywhere: no host paths,
+no mtimes, no bytecode, no private state.
 
 ## History
 
@@ -156,12 +226,61 @@ re-scores the full fixture bar every run.
   fixed with regressions (secret scrub at the output boundary, rule
   sentences out of the ask lane, option lead-ins stripped, "Next I'll…"
   recognized), plus two report-only message measures (word-edit distance
-  vs what you sent, beats-`Continue.` per fixture). 173 tests.
+  vs what you sent, beats-`Continue.` per fixture).
+- **Universal AI Prompt Giver + Edge/Chrome Extension + Red-Team Hardening** —
+  `nextmsg.py` now synthesizes both a quick operator steer (`message`) and a
+  full context-aware prompt (`compiled_prompt`) combining `forge.compile_prompt`
+  with live conversation state; supports JSONL, Markdown headings, and structured
+  DOM turns; ships `extension/` (MV3 Popup + Side Panel + offline JS fallback);
+  and enforces red-team defenses (Indirect Prompt Injection & Trojan-Source
+  Unicode smuggling detection, 16-pattern ingress/egress DLP secret scrubbing,
+  MV3 sender isolation, dual-factor extension header check, and `.txt/.md/.json/.prompt`
+  save allowlist).
+- **P1–P5 Red-Team Attack-Path Closure** —
+  1. **P1 (Extension Impersonation & GET Exfil)**: Pinned a deterministic RSA-2048
+     public `key` in `extension/manifest.json` (`chrome-extension://paiodopgkijlbdgomddllnafdkejjkgj`),
+     locked `website.py` (`PINNED_EXTENSION_ORIGINS`) to that exact extension ID,
+     and added GET `Origin` / `Sec-Fetch-Site: cross-site` guards so foreign
+     extensions cannot read `/api/brain?action=export` or impersonate PromptForge.
+  2. **P2 (Supply-Chain Save Jail)**: `/api/save` now blocks root-level file
+     writes and denies `specs/`, `extension/`, `eval/`, `tests/`, `web/`, and
+     `fixtures/` (`DENIED_SAVE_DIRS`) so `/api/save` can never poison specs,
+     manifest permissions, or frozen eval configs.
+  3. **P3 (Resource Exhaustion & Info Leak)**: Clamped `/api/ensemble` (`attempts <= 64`,
+     `top <= 20`), rejected negative/malformed `Content-Length`, and masked 500
+     errors to `"[!] internal server error"`.
+  4. **P4 (`Open Website.bat` CWD Hijack)**: Set `NoDefaultCurrentDirectoryInExePath=1`
+     and resolved `python.exe` via full path / `where.exe` so a dropped `python.bat`
+     in the working directory cannot hijack startup.
+  5. **P5 (Localhost & Generic Body Scrape Leak)**: Removed `127.0.0.1`/`localhost`
+     from `manifest.json` `content_scripts.matches` and disabled Tier-5 full-body
+     fallback scraping on `generic` pages (requires explicit text selection on
+     unknown sites).
+- **Release lane** — `run.sh`, `Makefile`, `scripts/package.sh` (staged,
+  stage-tested, reproducible zip), packaging tests, and a `.gitignore` that
+  keeps local state out of git and out of the artifact.
+
+## What's Remaining (Roadmap & Backlog)
+
+- [ ] **1-Click "Teach Brain" from `/next` & Extension**: Allow user edits to
+  `message` or `compiled_prompt` inside `/next` and the Edge/Chrome extension
+  to feed `brain.db` directly (`phrasing_override` / `nextmsg_rule` events) so
+  the next-message engine learns your exact phrasing style.
+- [ ] **Target-Aware Short Message Synthesis (Close the 9/10 Edit-Miss Gap)**:
+  Extract concrete file paths, test commands (`pytest`, `unittest`), and function
+  symbols in `build_message()` so the 1-line quick message lands within `<= 3`
+  word edits of your natural phrasing.
+- [ ] **Optional Local "Smart Mode" (Ollama / One-Shot Analyst)**: When the rule
+  engine hits a low-confidence `continue` state on complex strategy/architecture
+  threads, optionally query a local model (`http://127.0.0.1:11434`) or emit a
+  one-shot meta-analyst prompt while preserving the zero-invented-decisions gate.
 
 ## Scope
 
 - offline by design: no network calls, stdlib only, Python 3.10+
 - builder scores are structural (checklist coverage), not a model's
   opinion — verify against a real model output before trusting it
-- `brain.db`, `fixtures/*` (real chats), outputs, and `my.txt` are
-  git-ignored / untracked local state
+- `brain.db`, `fixtures/*` (real chats), outputs, `prompts/`, `tmp/` and
+  `my.txt` are local state: git-ignored and excluded from release zips
+- the release zip ships code, specs, web UI, extension, eval configs and
+  tests — never private transcripts or local state

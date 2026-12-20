@@ -1,9 +1,23 @@
+# Python bytecode
 __pycache__/
 *.pyc
-brain.db
-brain.db-wal
-brain.db-shm
+
+# Local brain / state
+brain.db*
+my.txt
+prompts/
+outputs/
+tmp/
 .playwright-mcp/
+
+# Private real chats — never committed, never shipped
 fixtures/*
 !fixtures/SCHEMA.md
 !fixtures/PASSBAR.md
+tests/fixtures/
+
+# Build artifacts
+dist/
+*.egg-info/
+.venv/
+venv/

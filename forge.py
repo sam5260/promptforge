@@ -220,6 +220,29 @@ def get_spec(specs: dict, field: str) -> dict:
 # ---------------------------------------------------------------- rendering
 
 _SLOT_REF = re.compile(r"\{([A-Za-z0-9_]+)\}")
+_SLOT_TOKEN_RE = re.compile(
+    r"\{([A-Za-z_][A-Za-z0-9_]*)\}|<([A-Za-z_][A-Za-z0-9_]*)>")
+
+
+def _clean_value(value, drop_extra_lines: bool = False) -> str:
+    """slot value -> one line. A value is a datum, never a document: newlines
+    are folded so a "## Role" / "## Task" line inside a slot cannot forge a
+    top-level section. drop_extra_lines keeps only the first line (fix path)."""
+    if value is None:
+        return ""
+    s = str(value).replace("\r\n", "\n").replace("\r", "\n")
+    if "\n" in s:
+        if drop_extra_lines:
+            s = s.split("\n", 1)[0]
+        else:
+            s = " ".join(part.strip() for part in s.split("\n") if part.strip())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _clean_values(values: dict | None, drop_extra_lines: bool = False
+                  ) -> dict:
+    return {k: _clean_value(v, drop_extra_lines)
+            for k, v in (values or {}).items()}
 
 
 def render(template: str, values: dict, fill: str = "<{0}>") -> str:
@@ -235,12 +258,13 @@ def render(template: str, values: dict, fill: str = "<{0}>") -> str:
 def slot_values(spec, provided, interactive=False, assume_yes=False,
                 missing_ok=False, fill_missing=""):
     values, missing = {}, []
+    provided = provided if isinstance(provided, dict) else {}
     for slot in spec.get("slots", []):
         name = slot["name"]
-        if name in provided:
-            values[name] = provided[name]
+        if provided.get(name) is not None:
+            values[name] = _clean_value(provided[name])
         elif slot.get("default") is not None:
-            values[name] = slot["default"]
+            values[name] = _clean_value(slot["default"])
         elif slot.get("required"):
             missing.append(slot)
         else:
@@ -270,6 +294,7 @@ def slot_values(spec, provided, interactive=False, assume_yes=False,
 
 
 def build(spec, values, mode="full", fill="<{0}>") -> str:
+    values = _clean_values(values)
     out = [f"# {spec['name']} — generated prompt", ""]
     if mode in ("full", "system"):
         role = render(spec["system"], values, fill).strip()
@@ -433,20 +458,25 @@ def probe_line_for(spec, values, probe, fill="…"):
 
 
 def substitute(text: str, values: dict) -> str:
-    for k, v in values.items():
-        text = text.replace(f"{{{k}}}", str(v)).replace(f"<{k}>", str(v))
-    return text
+    """single-pass slot interpolation: a value that itself contains a slot
+    token ('{scope}', '<scope>') is inserted literally, never re-expanded."""
+    def repl(m):
+        k = m.group(1) or m.group(2)
+        return str(values[k]) if k in values else m.group(0)
+    return _SLOT_TOKEN_RE.sub(repl, text)
 
 
 def fix_prompt(spec, text, values):
     """keep the user's wording, graft what's missing, return (fixed, report)"""
     report = {"substituted": [], "sections_added": [], "lines_added": [],
               "unresolved": []}
-    for k, v in values.items():
+    values = _clean_values(values, drop_extra_lines=True)
+    for k in values:
         for token in (f"{{{k}}}", f"<{k}>"):
             if token in text:
-                text = text.replace(token, str(v))
                 report["substituted"].append(k)
+                break
+    text = substitute(text, values)
 
     target = spec_section_map(spec, values, fill="…")
     preamble, sections = split_sections(text)

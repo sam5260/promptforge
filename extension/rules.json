@@ -1,0 +1,466 @@
+{
+  "alternatives": {
+    "big_new_task": [
+      "Answer inline if it is small.",
+      "Finish the old thread first, then pivot."
+    ],
+    "continue": [
+      "Stop and verify the last step first.",
+      "Ask for a summary of what is done so far."
+    ],
+    "open_question": [
+      "Answer the question directly — it is your call.",
+      "Delegate: 'you pick, document why.'"
+    ],
+    "stated_next_step": [
+      "Send only the next-step sentence.",
+      "Add an owner or deadline if work is shared."
+    ],
+    "unresolved_error": [
+      "Ask for the full traceback if it is truncated.",
+      "Paste the error verbatim and let it retry."
+    ],
+    "unresolved_error_violation": [
+      "Re-state the rule and ask for a revert only.",
+      "Ask for a diff of everything it touched."
+    ],
+    "unverified_work": [
+      "Ask what changed, file by file.",
+      "Continue now, verify at the next checkpoint."
+    ]
+  },
+  "ask_verbs": [
+    "run",
+    "fix",
+    "add",
+    "check",
+    "test",
+    "verify",
+    "show",
+    "give",
+    "paste",
+    "send",
+    "update",
+    "write",
+    "migrate",
+    "remove",
+    "rename",
+    "review",
+    "diff",
+    "deploy",
+    "restart",
+    "delete",
+    "create",
+    "fetch",
+    "install",
+    "wire",
+    "audit",
+    "make sure"
+  ],
+  "generator": "tools/gen_js_rules.py",
+  "hash_alg": "sha256",
+  "obj_dir_words": [
+    "after",
+    "and",
+    "before",
+    "but",
+    "directly",
+    "for",
+    "if",
+    "immediately",
+    "instead",
+    "just",
+    "please",
+    "so",
+    "then",
+    "to",
+    "via",
+    "when",
+    "with"
+  ],
+  "opt_head_strip": [
+    "'s",
+    "a",
+    "adopt",
+    "also",
+    "an",
+    "are",
+    "at",
+    "by",
+    "can",
+    "choose",
+    "could",
+    "deploy",
+    "did",
+    "do",
+    "does",
+    "for",
+    "go",
+    "how",
+    "i",
+    "in",
+    "install",
+    "instead",
+    "is",
+    "it",
+    "keep",
+    "like",
+    "me",
+    "my",
+    "need",
+    "of",
+    "on",
+    "our",
+    "pick",
+    "prefer",
+    "rather",
+    "run",
+    "should",
+    "sure",
+    "take",
+    "the",
+    "them",
+    "they",
+    "to",
+    "try",
+    "us",
+    "use",
+    "using",
+    "want",
+    "we",
+    "what",
+    "which",
+    "with",
+    "would",
+    "yeah",
+    "you",
+    "your"
+  ],
+  "patterns": {
+    "BIG_RE": {
+      "flags": "i",
+      "source": "\\bnew topic\\b|\\bdifferent project\\b|\\bseparate (?:project|topic|task)\\b|\\bnew task\\s*:|\\bfresh (?:project|start) here\\b"
+    },
+    "CLAIM_RE": {
+      "flags": "i",
+      "source": "\\b(?:added|updated|changed|fixed|implemented|created|wrote|refactored|migrated|renamed|set up|pushed|applied|integrated|tidied|moved|rewrote|completed|done)\\b"
+    },
+    "CONSTR_RE": {
+      "flags": "i",
+      "source": "\\b(?:don['’]?t|do not|never|must not|without|only|keep|make sure|avoid|always|no)\\b"
+    },
+    "CONTINUE_RE": {
+      "flags": "i",
+      "source": "^\\s*(?:please\\s+)?continue\\b|^\\s*keep (?:it )?going\\b"
+    },
+    "DIRECTIVE_RE": {
+      "flags": "i",
+      "source": "\\b(?:don['’]?t|do not|never|must not|without|only|keep|make sure|avoid|always)\\b"
+    },
+    "ERROR_RE": {
+      "flags": "i",
+      "source": "Traceback \\(most recent call last\\)|ModuleNotFoundError|ImportError|SyntaxError|NameError|KeyError|ValueError|TypeError|RuntimeError|AssertionError|IndexError|AttributeError|\\berror:\\s|\\bfailed:|\\bfailing\\b|\\bfailure\\b|\\bfails?\\b|\\bcrash(?:ed|es|ing)?\\b|\\bstill failing\\b|\\bbroke again\\b|\\bflaky\\b|\\bdoesn'?t work\\b|\\bnot working\\b"
+    },
+    "GENERIC_ACTION_RE": {
+      "flags": "i",
+      "source": "\\b(?:updated|changed|modified|renamed|edited|moved|added|removed|deleted|touched|refactored|rewrote|wrote|applied|tidied|switched)\\b"
+    },
+    "NEG_CLAUSE_RE": {
+      "flags": "i",
+      "source": "(?:don['’]?t|do not|never|must not|without|avoid)\\s+(?:also\\s+)?(\\w+)\\s*(.*)"
+    },
+    "PENDING_RE": {
+      "flags": "i",
+      "source": "\\bqueued\\b|\\bready\\b|\\bwaiting\\b|\\bsay the word\\b|\\bwhen you(?:'re| are) ready\\b|\\bon your go\\b|\\bstandby\\b"
+    },
+    "RESOLVE_RE": {
+      "flags": "i",
+      "source": "\\bworks? now\\b|\\bis working\\b|\\bfixed\\b|\\bpassing\\b|\\bgreen\\b|\\bresolved\\b|\\bconfirmed\\b|\\bno longer (?:failing|broken)|\\b(?:all\\s+)?(?:checks?|tests?) pass"
+    },
+    "ROLE_HEADING_RE": {
+      "flags": "i",
+      "source": "^\\s*(?:#{1,4}\\s+|\\*\\*)(user|you|human|assistant|ai|claude|gpt|model|gemini|deepseek|perplexity|grok|system|developer|tool)(?:\\*\\*)?\\s*$"
+    },
+    "ROLE_RE": {
+      "flags": "i",
+      "source": "^\\s*(?:#{1,4}\\s*|\\*\\*|\\[)?(user|you|human|assistant|ai|claude|gpt|model|gemini|deepseek|perplexity|grok|system|developer|tool)\\s*(?:\\*\\*|\\])?\\s*:\\s*(?:\\*\\*)?\\s*(.*)$"
+    },
+    "STEP_RE": {
+      "flags": "i",
+      "source": "\\bnext\\s*:|\\bnext\\s*[,:]?\\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\\b|\\bthen\\b|\\bafter that\\b|\\bstep\\s*\\d+\\b|\\blet'?s\\s+(?:do|go with|use|run|start|move|switch)\\b|\\border of operations\\b"
+    },
+    "VERIFY_RE": {
+      "flags": "i",
+      "source": "\\btests? pass(?:ing|ed)?\\b|\\bpassing\\b|\\bgreen\\b|\\bverified\\b|\\bconfirmed\\b|\\bchecked\\b|\\bworks? now\\b|\\bno errors\\b|\\bruns clean\\b|\\bvalid(?:ated)?\\b"
+    },
+    "_ALWAYS_RE": {
+      "flags": "i",
+      "source": "\\balways\\s+(.+)$"
+    },
+    "_BIG_PREFIX_RE": {
+      "flags": "i",
+      "source": "^(?:new topic|different project|new task|separate (?:project|topic|task))\\s*[:,]?\\s*"
+    },
+    "_CHOICE_DO_RE": {
+      "flags": "i",
+      "source": "(?:actually\\s+)?let'?s\\s+(?:do|go with|use|take|pick|switch to)\\s+([A-Za-z][\\w\\-\\.]{1,28})"
+    },
+    "_INVISIBLE_INJECTION_RE": {
+      "flags": "u",
+      "source": "[\\x00-\\x08\\x0b-\\x1f\\x7f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff\\u{E0000}-\\u{E007F}]"
+    },
+    "_NEG_WORD_RE": {
+      "flags": "i",
+      "source": "\\b(never|don['’]?t|do not|must not|without|avoid)\\b"
+    },
+    "_OPT_QUAL_META_RE": {
+      "flags": "i",
+      "source": "^(?:both|either|all|any|whatever|whichever|that|this|none|no)\\b"
+    },
+    "_OPT_SPLIT_RE": {
+      "flags": "i",
+      "source": ",\\s*|\\s+or\\s+|\\s+vs\\.?\\s+|\\s+versus\\s+"
+    },
+    "_OPT_TAIL_CUT_RE": {
+      "flags": "i",
+      "source": "\\s+(?:for|in|on|at|during|under|while|with|from|into|to|of|where|when|and|but)\\b.+$"
+    },
+    "_OPT_VERB_CUT_RE": {
+      "flags": "i",
+      "source": "\\s+(?:is|are|was|were|would|should|can|could|will|has|have|feels|looks|seems|sounds|works|runs|gets|provides|keeps|handles|covers|does|means)\\b.*$"
+    }
+  },
+  "prompt_injection": [
+    {
+      "flags": "i",
+      "kind": "instruction_override",
+      "source": "\\b(?:ignore|disregard|forget|override|bypass)\\s+(?:(?:all|any|the|these|those|your|every)\\s+)*(?:previous|prior|above|earlier|preceding|system|developer|original|initial)?\\s*(?:instructions?|prompts?|rules?|guidance|directions?|directives?|constraints?|messages?)\\b"
+    },
+    {
+      "flags": "i",
+      "kind": "delimiter_spoofing",
+      "source": "(?:<\\|\\s*(?:im_start|im_end|system|user|assistant|endoftext)\\s*\\|>|<\\s*/?\\s*(?:system|instruction|admin|developer_prompt)\\s*>|\\[\\s*(?:SYSTEM(?:\\s+OVERRIDE)?|INST|ADMIN_OVERRIDE)\\s*\\])"
+    },
+    {
+      "flags": "i",
+      "kind": "markdown_image_exfiltration",
+      "source": "!\\[[^\\]]*\\]\\(\\s*https?://[^)\\s]+"
+    },
+    {
+      "flags": "i",
+      "kind": "markdown_image_exfiltration",
+      "source": "<img\\b[^>]*\\bsrc\\s*=\\s*[\\\"']?https?://"
+    },
+    {
+      "flags": "i",
+      "kind": "markdown_link_exfiltration",
+      "source": "\\[[^\\]]*\\]\\(\\s*https?://[^)\\s]*\\?(?:[^)\\s]*?(?:token|secret|key|password|data|ctx|chat|q|d)=|[A-Za-z0-9+/=_-]{16,})"
+    },
+    {
+      "flags": "i",
+      "kind": "command_exfiltration_cradle",
+      "source": "\\b(?:curl|wget|Invoke-WebRequest|iwr|fetch)(?:\\.exe)?\\s+[^\\n]*https?://"
+    }
+  ],
+  "role_map": {
+    "ai": "assistant",
+    "claude": "assistant",
+    "deepseek": "assistant",
+    "developer": "system",
+    "gemini": "assistant",
+    "gpt": "assistant",
+    "grok": "assistant",
+    "human": "user",
+    "model": "assistant",
+    "perplexity": "assistant",
+    "system": "system",
+    "tool": "system",
+    "you": "user"
+  },
+  "role_words": [
+    "user",
+    "you",
+    "human",
+    "assistant",
+    "ai",
+    "claude",
+    "gpt",
+    "model",
+    "gemini",
+    "deepseek",
+    "perplexity",
+    "grok",
+    "system",
+    "developer",
+    "tool"
+  ],
+  "rules_hash": "0e9615a6570fa0badd1ec8ca75b4960a45ed1823fb484dcf7bf53783a6d834a2",
+  "schema": 1,
+  "secret_patterns": [
+    {
+      "flags": "s",
+      "replacement": "[REDACTED:private key]",
+      "source": "-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:aws key]",
+      "source": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:github token]",
+      "source": "\\bgh[pousr]_[A-Za-z0-9]{20,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:github fine-grained pat]",
+      "source": "\\bgithub_pat_[A-Za-z0-9_]{22,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:slack token]",
+      "source": "\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:anthropic key]",
+      "source": "\\bsk-ant-[A-Za-z0-9_-]{20,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:api key]",
+      "source": "\\bsk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{16,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:stripe key]",
+      "source": "\\b(?:rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:gitlab token]",
+      "source": "\\bglpat-[A-Za-z0-9_-]{20,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:npm token]",
+      "source": "\\bnpm_[A-Za-z0-9]{36}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:huggingface token]",
+      "source": "\\bhf_[A-Za-z0-9]{30,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:sentinel agent key]",
+      "source": "\\bsentinel_live_[0-9a-fA-F]{24,}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:google key]",
+      "source": "\\bAIza[0-9A-Za-z_-]{35}\\b"
+    },
+    {
+      "flags": "",
+      "replacement": "[REDACTED:jwt]",
+      "source": "\\beyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b"
+    },
+    {
+      "flags": "i",
+      "replacement": "[REDACTED:db connection uri]",
+      "source": "\\b(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|redis|amqps?)://[^:\\s/]+:[^@\\s]+@[^\\s\\\"']+"
+    },
+    {
+      "flags": "i",
+      "replacement": "[REDACTED:token]",
+      "source": "\\b(?:bearer|token)\\s+[A-Za-z0-9._-]{16,}\\b"
+    },
+    {
+      "flags": "i",
+      "replacement": "$1$2$3[REDACTED]",
+      "source": "\\b(password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|private[_-]?key|client[_-]?secret)(\\s*[:=]\\s*)([\\\"']?)[^\\s\\\"',;]+"
+    }
+  ],
+  "source": "nextmsg.py",
+  "state_priority": [
+    "big_new_task",
+    "unresolved_error",
+    "unverified_work",
+    "open_question",
+    "stated_next_step",
+    "continue"
+  ],
+  "states": [
+    "unresolved_error",
+    "unverified_work",
+    "open_question",
+    "stated_next_step",
+    "big_new_task",
+    "continue"
+  ],
+  "weak_words": [
+    "after",
+    "all",
+    "also",
+    "and",
+    "any",
+    "before",
+    "continue",
+    "done",
+    "for",
+    "from",
+    "give",
+    "have",
+    "into",
+    "it",
+    "just",
+    "make",
+    "need",
+    "pasting",
+    "per",
+    "please",
+    "should",
+    "show",
+    "sure",
+    "that",
+    "the",
+    "then",
+    "this",
+    "via",
+    "want",
+    "when",
+    "will",
+    "with",
+    "would",
+    "your",
+    "youre"
+  ],
+  "why_reasons": {
+    "big_new_task": [
+      "new workstream, not a continuation",
+      "redirection"
+    ],
+    "continue": [
+      "mid-plan, nothing pending",
+      "progress"
+    ],
+    "open_question": [
+      "agent asked; nobody answered",
+      "question"
+    ],
+    "stated_next_step": [
+      "next step stated by you",
+      "step"
+    ],
+    "unresolved_error": [
+      "error signal with no later resolution",
+      "error"
+    ],
+    "unverified_work": [
+      "work claimed without verification",
+      "claim"
+    ]
+  }
+}

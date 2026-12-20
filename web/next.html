@@ -80,12 +80,18 @@ with the reason, the constraints carried, and the alternatives.
   <div class="badges">
     <span class="badge state" id="b-state"></span>
     <span class="badge" id="b-turns"></span>
+    <span class="badge" id="b-rec"></span>
     <span class="badge call" id="b-call" hidden>YOUR CALL — nothing moves until you pick</span>
   </div>
   <div class="sect">
-    <h3>next message</h3>
+    <h3>next message (quick steer)</h3>
     <div class="msg"><span id="message"></span>
       <button class="ghost copy" id="copy">copy</button></div>
+  </div>
+  <div class="sect" id="prompt-sect">
+    <h3>full compiled prompt (context + constraints + verification gate)</h3>
+    <div class="msg"><span id="compiled-prompt"></span>
+      <button class="ghost copy" id="copy-prompt">copy prompt</button></div>
   </div>
   <div class="sect"><h3>why</h3><ul class="items" id="why"></ul></div>
   <div class="sect"><h3>constraints carried</h3><ul class="items cons" id="cons"></ul></div>
@@ -106,8 +112,10 @@ function li(quote, body){
 function render(card){
   $("b-state").textContent = card.state.replace(/_/g," ");
   $("b-turns").textContent = card.turn_count + (card.turn_count===1?" turn":" turns");
+  $("b-rec").textContent = "recommended: " + (card.recommended_mode === "compiled_prompt" ? "full prompt" : "quick message");
   $("b-call").hidden = !card.your_call;
   $("message").textContent = card.message;
+  $("compiled-prompt").textContent = card.compiled_prompt || card.message;
   $("why").innerHTML = card.why.map(w => li(`turn ${w.turn}: ${w.quote}`, w.reason)).join("");
   $("cons").innerHTML = card.constraints_carried.length
     ? card.constraints_carried.map(c => li(`turn ${c.turn}:`, c.text)).join("")
@@ -139,6 +147,11 @@ $("sample").onclick = () => { $("tx").value = SAMPLE; };
 $("copy").onclick = async () => {
   try{ await navigator.clipboard.writeText($("message").textContent);
        $("copy").textContent = "copied"; setTimeout(()=> $("copy").textContent="copy", 1200); }
+  catch(e){ /* clipboard unavailable */ }
+};
+$("copy-prompt").onclick = async () => {
+  try{ await navigator.clipboard.writeText($("compiled-prompt").textContent);
+       $("copy-prompt").textContent = "copied"; setTimeout(()=> $("copy-prompt").textContent="copy prompt", 1200); }
   catch(e){ /* clipboard unavailable */ }
 };
 $("tx").addEventListener("keydown", e => {

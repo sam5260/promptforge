@@ -26,6 +26,14 @@ import nextmsg
 ROOT = Path(__file__).resolve().parent
 WEB_DIR = ROOT / "web"
 MAX_BODY = 8 * 1024 * 1024
+MAX_ENSEMBLE_ATTEMPTS = 64
+MAX_ENSEMBLE_TOP = 20
+ALLOWED_SAVE_EXTS = {".txt", ".md", ".json", ".prompt"}
+DENIED_SAVE_DIRS = {"specs", "extension", "eval", "tests", "web", "fixtures", "__pycache__"}
+# Pinned extension ID derived from manifest.json RSA-2048 public key
+PINNED_EXTENSION_ORIGINS = {
+    "chrome-extension://paiodopgkijlbdgomddllnafdkejjkgj",
+}
 
 MIME = {".html": "text/html; charset=utf-8",
         ".css": "text/css; charset=utf-8",
@@ -56,7 +64,7 @@ def err_from(exc):
         return 400, {"ok": False, "error": f"[!] {exc.args[0]}"}
     if isinstance(exc, (FileNotFoundError, FileExistsError, ValueError)):
         return 400, {"ok": False, "error": f"[!] {exc}"}
-    return 500, {"ok": False, "error": f"[!] {exc}"}
+    return 500, {"ok": False, "error": "[!] internal server error"}
 
 
 def _as_of_or_400(value):
@@ -123,7 +131,7 @@ def api_spec(query, body):
 
 def api_gen(query, body):
     spec = spec_or_400(body.get("field", ""))
-    provided = body.get("slots") or {}
+    provided = _slots_or_400(body.get("slots"))
     yes = bool(body.get("yes", True))
     use_brain = bool(body.get("use_brain", body.get("learned", True)))
     as_of = _as_of_or_400(body.get("as_of"))
@@ -208,10 +216,10 @@ def api_ensemble(query, body):
     attempts = 12 if attempts in (None, "") else int(attempts)
     top = body.get("top")
     top = 3 if top in (None, "") else int(top)
-    if attempts < 1:
-        raise ApiError(400, "[!] attempts must be >= 1")
-    if top < 1:
-        raise ApiError(400, "[!] --top must be >= 1")
+    if attempts < 1 or attempts > MAX_ENSEMBLE_ATTEMPTS:
+        raise ApiError(400, f"[!] attempts must be between 1 and {MAX_ENSEMBLE_ATTEMPTS}")
+    if top < 1 or top > MAX_ENSEMBLE_TOP:
+        raise ApiError(400, f"[!] --top must be between 1 and {MAX_ENSEMBLE_TOP}")
     seed = body.get("seed")
     seed = int(seed) if seed not in (None, "") else None
     values, warnings = forge.slot_values(spec, body.get("slots") or {},
@@ -228,16 +236,34 @@ def api_lint(query, body):
     return ok({"errors": errors, "warnings": warnings, "count": len(specs)})
 
 
+def _slots_or_400(value):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ApiError(400, "[!] slots must be an object mapping name to value")
+    return value
+
+
 def api_save(query, body):
     rel = body.get("path") or ""
     if not str(rel).strip():
         raise ApiError(400, "[!] path required (e.g. prompts/my.txt)")
     text = body.get("text")
-    if text is None:
-        raise ApiError(400, "[!] text required")
+    if not isinstance(text, str):
+        raise ApiError(400, "[!] text must be a string")
     target, rel = within_root(rel)
     if target == ROOT or target.is_dir():
         raise ApiError(400, "[!] path must be a file inside the project")
+    # Block root-level overwrites, protected system directories, dotfiles, and executable extensions
+    parts = Path(rel).parts
+    if len(parts) < 2:
+        raise ApiError(403, "[!] saving directly in project root is forbidden — use a subfolder like prompts/ or out/")
+    if parts[0].lower() in DENIED_SAVE_DIRS:
+        raise ApiError(403, f"[!] writing inside protected directory '{parts[0]}/' is forbidden")
+    if any(part.startswith(".") for part in parts):
+        raise ApiError(403, "[!] writing hidden or dot-directories is forbidden")
+    if target.suffix.lower() not in ALLOWED_SAVE_EXTS:
+        raise ApiError(403, f"[!] extension '{target.suffix}' not allowed (use .txt, .md, .json, .prompt)")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
@@ -261,7 +287,7 @@ def api_compile(query, body):
         raise ApiError(400, "[!] empty text — paste your chat first")
     res = forge.compile_prompt(
         text, spec_id=body.get("spec"),
-        explicit=body.get("slots") or None,
+        explicit=_slots_or_400(body.get("slots")) or None,
         use_brain=bool(body.get("use_brain", body.get("learned", True))),
         mode=body.get("mode", "full"),
         as_of=_as_of_or_400(body.get("as_of")))
@@ -307,10 +333,20 @@ def api_brain_post(query, body):
 
 
 def api_next(query, body):
+    turns = body.get("turns")
     text = body.get("transcript") or ""
-    if not str(text).strip():
-        raise ApiError(400, "[!] empty transcript — paste the chat first")
-    card = nextmsg.analyze(str(text))
+    use_brain = bool(body.get("use_brain", False))
+    as_of = _as_of_or_400(body.get("as_of"))
+    if isinstance(turns, list) and turns:
+        card = nextmsg.analyze(turns=turns, use_brain=use_brain, as_of=as_of)
+        if card["turn_count"] == 0 and not str(text).strip():
+            raise ApiError(400, "[!] empty transcript — paste the chat first")
+    else:
+        if not str(text).strip():
+            raise ApiError(400, "[!] empty transcript — paste the chat first")
+        card = nextmsg.analyze(str(text), use_brain=use_brain, as_of=as_of)
+    if body.get("platform"):
+        card["platform"] = str(body.get("platform"))[:32]
     return ok({"card": card})
 
 
@@ -352,6 +388,15 @@ def make_handler(root=None):
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+            )
             self.end_headers()
             self.wfile.write(data)
 
@@ -361,7 +406,13 @@ def make_handler(root=None):
             if path in ROUTES:
                 try:
                     if method == "POST":
-                        length = int(self.headers.get("Content-Length") or 0)
+                        raw_len = self.headers.get("Content-Length")
+                        try:
+                            length = int(raw_len or 0)
+                        except ValueError as exc:
+                            raise ApiError(400, "[!] invalid Content-Length") from exc
+                        if length < 0:
+                            raise ApiError(400, "[!] negative Content-Length rejected")
                         if length > MAX_BODY:
                             raise ApiError(413, "[!] body too large")
                         raw = self.rfile.read(length) if length else b"{}"
@@ -371,6 +422,13 @@ def make_handler(root=None):
                     else:
                         body = {}
                     query = parse_qs(parsed.query)
+                    if (path == "/api/compile" and
+                            (self.headers.get("X-PromptForge-Client") or "")
+                            .strip().lower() == "mv3-extension"):
+                        # extension contract: stateless analysis only;
+                        # learned brain prefs never enter extension output
+                        body["use_brain"] = False
+                        body["learned"] = False
                     status, payload = ROUTES[path](query, body)
                 except json.JSONDecodeError as exc:
                     status, payload = 400, {"ok": False,
@@ -393,6 +451,25 @@ def make_handler(root=None):
                 self._send(403, {"ok": False,
                                  "error": "[!] forbidden host"})
                 return False
+            origin = self.headers.get("Origin")
+            path = urlparse(self.path).path
+            allowed_origins = (
+                f"http://127.0.0.1:{self.server.server_port}",
+                f"http://localhost:{self.server.server_port}",
+            )
+            is_pinned_ext = bool(origin and origin in PINNED_EXTENSION_ORIGINS)
+            if self.command == "GET":
+                # Block any foreign extension or cross-origin page from reading GET /api/* (e.g. /api/brain?action=export)
+                if origin and origin not in allowed_origins:
+                    if not (is_pinned_ext and path in ("/api/fields", "/api/spec")):
+                        self._send(403, {"ok": False,
+                                         "error": "[!] cross-origin GET rejected"})
+                        return False
+                sec_site = (self.headers.get("Sec-Fetch-Site") or "").lower()
+                if sec_site == "cross-site" and not (is_pinned_ext and path in ("/api/fields", "/api/spec")):
+                    self._send(403, {"ok": False,
+                                     "error": "[!] cross-site fetch rejected"})
+                    return False
             if self.command == "POST":
                 ctype = (self.headers.get("Content-Type") or "") \
                     .split(";")[0].strip().lower()
@@ -401,13 +478,14 @@ def make_handler(root=None):
                                      "[!] POST requires "
                                      "Content-Type: application/json"})
                     return False
-                origin = self.headers.get("Origin")
-                if origin and origin not in (
-                        f"http://127.0.0.1:{self.server.server_port}",
-                        f"http://localhost:{self.server.server_port}"):
-                    self._send(403, {"ok": False,
-                                     "error": "[!] cross-origin POST rejected"})
-                    return False
+                # Pinned extension ID may only call stateless analysis endpoints (use_brain forced off for extensions)
+                ext_safe_paths = ("/api/next", "/api/compile", "/api/parse", "/api/check", "/api/fix")
+                ext_client_hdr = (self.headers.get("X-PromptForge-Client") or "").strip().lower()
+                if origin and origin not in allowed_origins:
+                    if not (is_pinned_ext and path in ext_safe_paths and ext_client_hdr == "mv3-extension"):
+                        self._send(403, {"ok": False,
+                                         "error": "[!] cross-origin POST rejected"})
+                        return False
             return True
 
         def do_GET(self):

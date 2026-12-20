@@ -371,6 +371,82 @@ class TestNextApi(ServerCase):
                          headers={"Origin": "https://evil.example"})
         self.assertEqual(st, 403)
 
+    def test_api_next_extension_origin_and_structured_turns(self):
+        pinned_origin = "chrome-extension://paiodopgkijlbdgomddllnafdkejjkgj"
+        # 1. Foreign extension ID is rejected even WITH X-PromptForge-Client header (closes P1 impersonation)
+        st_foreign_ext, _ = self.req(
+            "/api/next",
+            {"transcript": "user: Continue."},
+            headers={
+                "Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+                "X-PromptForge-Client": "mv3-extension"
+            }
+        )
+        self.assertEqual(st_foreign_ext, 403)
+
+        # 2. Cross-origin GET to /api/brain?action=export is rejected (closes P1 GET exfil)
+        st_get_brain, _ = self.req(
+            "/api/brain?action=export",
+            headers={"Origin": pinned_origin}
+        )
+        self.assertEqual(st_get_brain, 403)
+
+        # 3. Without X-PromptForge-Client header, even pinned extension origin is rejected
+        st_no_hdr, _ = self.req(
+            "/api/next",
+            {"transcript": "user: Continue."},
+            headers={"Origin": pinned_origin}
+        )
+        self.assertEqual(st_no_hdr, 403)
+
+        # 4. Pinned extension origin + header succeeds on /api/next
+        st, j = self.req(
+            "/api/next",
+            {
+                "platform": "chatgpt",
+                "turns": [
+                    {"role": "user", "text": "Add caching to /api/items. Never touch schema.sql."},
+                    {"role": "assistant", "text": "Added Redis cache in items.py."}
+                ]
+            },
+            headers={
+                "Origin": pinned_origin,
+                "X-PromptForge-Client": "mv3-extension"
+            }
+        )
+        self.assertEqual(st, 200)
+        card = j["card"]
+        self.assertEqual(card["state"], "unverified_work")
+        self.assertEqual(card["platform"], "chatgpt")
+        self.assertIn("compiled_prompt", card)
+        self.assertIn("schema.sql", card["compiled_prompt"])
+
+        # 5. Extension origin must STILL be blocked on /api/save even WITH pinned ID + header
+        st_save, _ = self.req(
+            "/api/save",
+            {"path": "out/pwn.txt", "text": "x"},
+            headers={
+                "Origin": pinned_origin,
+                "X-PromptForge-Client": "mv3-extension"
+            }
+        )
+        self.assertEqual(st_save, 403)
+
+        # 6. /api/save must reject executable/script extensions, dotfiles, root files, and protected dirs (closes P2)
+        st_py, _ = self.req("/api/save", {"path": "out/evil.py", "text": "import os"})
+        self.assertEqual(st_py, 403)
+        st_dot, _ = self.req("/api/save", {"path": ".git/hooks/pre-commit", "text": "pwn"})
+        self.assertEqual(st_dot, 403)
+        st_root, _ = self.req("/api/save", {"path": "root_drop.json", "text": "{}"})
+        self.assertEqual(st_root, 403)
+        for pdir in ("specs/poison.json", "extension/manifest.json", "eval/config.json", "tests/pwn.txt"):
+            st_pdir, _ = self.req("/api/save", {"path": pdir, "text": "{}"})
+            self.assertEqual(st_pdir, 403, pdir)
+
+        # 7. /api/ensemble upper bound enforced (closes P3)
+        st_ens, _ = self.req("/api/ensemble", {"field": "cyber.web", "text": "# x\n## Role\nr\n", "attempts": 9999})
+        self.assertEqual(st_ens, 400)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
