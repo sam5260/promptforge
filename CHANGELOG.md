@@ -43,7 +43,7 @@ part of that tag; ships in the next commit/tag on `master`.
   `py -3 -m unittest discover -s tests` and `python forge.py lint`; separate
   Ubuntu `package` job runs `scripts/package.sh` (stage tests + zip gate),
   `scripts/build_store.py` and `scripts/check_docs.py --artifacts`. Actions
-  pinned to full commit SHAs (`checkout` v4.4.0, `setup-python` v5.6.0);
+  pinned to full commit SHAs (`checkout` v7.0.1, `setup-python` v7.1.0);
   read-only token, no release or deploy steps.
 - `tests/test_parity_public.py` + `tests/parity/public_run.js` — public
   synthetic Python-vs-JavaScript parity check (no fixtures; skips when Node is
@@ -64,6 +64,8 @@ part of that tag; ships in the next commit/tag on `master`.
 - `BUGS.md` and `TODO.md` migrated to `docs/audits/` with archive headers
   preserving the audit history; `ROADMAP.md` is now the forward plan. Every
   bug entry remains classified with its regression test.
+- `run.sh` and `scripts/package.sh` keep their executable mode in git
+  (`100755`), so a fresh Linux/macOS checkout passes the stage test.
 - `scripts/package.sh` and `tests/test_packaging.py`: required-artifact lists
   expanded to the documentation set, `scripts/check_docs.py` and
   `scripts/make_social_preview.py`; `node_modules` is excluded at any depth
