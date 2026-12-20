@@ -77,9 +77,13 @@
     }
 
     // Tier 4: Generic heuristic across DeepSeek, Perplexity, Grok, Copilot, or custom web chats
-    const genericCandidates = document.querySelectorAll(
+    // Nested containers can both match the class heuristic (wrapper + inner bubble) —
+    // keep only top-most matches so a turn is never counted twice.
+    const rawCandidates = Array.from(document.querySelectorAll(
       '[class*="user-message"], [class*="assistant-message"], [class*="bot-message"], [data-role="user"], [data-role="assistant"]'
-    );
+    ));
+    const genericCandidates = rawCandidates.filter(
+      n => !rawCandidates.some(o => o !== n && o.contains(n)));
     if (genericCandidates.length > 0) {
       genericCandidates.forEach(node => {
         const cls = ((node.className || "") + " " + (node.getAttribute("data-role") || "")).toLowerCase();
