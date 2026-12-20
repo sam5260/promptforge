@@ -1,0 +1,67 @@
+name: Bug report
+description: Report incorrect behavior, a wrong card, a crash, or a broken command.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Include exact commands and the smallest transcript
+        that shows the problem, and remove secrets and personal data first.
+        For security vulnerabilities use private reporting — see the security
+        policy, not this form.
+  - type: input
+    id: version
+    attributes:
+      label: PromptForge version or commit
+      description: Tag, version in extension/manifest.json, or commit hash.
+      placeholder: "2.0.0 (d87e554)"
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - nextmsg.py (next-message engine / CLI / scorer)
+        - extension (MV3 popup, content script, engine.js, rules.json)
+        - forge.py (prompt builder, lint, brain)
+        - website.py / web (localhost UI and API)
+        - scripts / packaging / CI
+        - documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, what actually happened, and any error text.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: |
+        Exact commands or clicks, and the smallest transcript that shows the
+        problem. Redact secrets, private chats and local paths.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python and Node versions, browser version for the extension.
+      placeholder: "Termux / Android 14, Python 3.12, Node 22, Chrome 142"
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed secrets, real chat transcripts, fixtures, brain.db and personal data.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true

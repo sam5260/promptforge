@@ -1,0 +1,54 @@
+name: Feature request
+description: Propose a capability, a new signal, or a documentation change.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        PromptForge stays offline and Python standard-library only. Proposals
+        that add a network call, a dependency, telemetry or an account are out
+        of scope. Start with the problem; a proposed solution is optional.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do that PromptForge does not do today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: What should it do, on which surface (CLI, web, extension, builder)?
+    validations:
+      required: false
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options:
+        - nextmsg.py
+        - extension
+        - forge.py / brain
+        - website.py / web
+        - docs
+        - unsure
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and limits
+      description: Anything you tried instead, and any tradeoffs or false-positive risk you can foresee.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I read ROADMAP.md and this is not already planned or blocked there.
+          required: true
+        - label: I searched existing issues for the same request.
+          required: true

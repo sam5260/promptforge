@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/sam5260/promptforge/security/advisories/new
+    about: Do not open a public issue for vulnerabilities. GitHub private reporting is enabled for this repository.
+  - name: Usage, architecture and development docs
+    url: https://github.com/sam5260/promptforge/blob/master/docs/USER_GUIDE.md
+    about: Commands, surfaces, design and the test map before opening an issue.

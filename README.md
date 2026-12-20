@@ -75,6 +75,20 @@ The `.bat` resolves a real Python 3 (full install path, then `where.exe`),
 sets `NoDefaultCurrentDirectoryInExePath=1` so a dropped `python.bat` cannot
 hijack startup, and prints an install hint when Python is missing.
 
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [User guide](docs/USER_GUIDE.md) | Next-message CLI, web app, extension, builder and brain commands |
+| [Architecture](docs/ARCHITECTURE.md) | Components, data flow, the card schema and the engine pipeline |
+| [Development](docs/DEVELOPMENT.md) | Test map, changing the engine, rules regeneration, packaging, CI |
+| [Evaluation](docs/EVALUATION.md) | Pass bar, parity checks, human-simulation harness, frozen builder eval |
+| [Contributing](CONTRIBUTING.md) | Ground rules, workflow, standards, security reporting |
+| [Roadmap](ROADMAP.md) | Current state, release gates, planned work, blocked items |
+| [Security](SECURITY.md) · [Privacy](PRIVACY.md) | Verified defenses and limits · data flow and network access |
+| [Changelog](CHANGELOG.md) · [Audits](docs/audits/BUGS.md) | Version history · archived bug and TODO audit records |
+| [Store listing](STORE_LISTING.md) · [Smoke test](store/SMOKE_TEST.md) | Chrome Web Store copy · live-browser checklist (not yet run) |
+
 ## The job
 
 Paste a full chat transcript. Get the **next message you send to the same
@@ -130,7 +144,7 @@ security alerts) via `node tests/parity/run.js` — that check needs the private
 fixtures; the public CI parity check is synthetic (see [Tests](#tests)).
 
 Test count: `make test` is the source of truth. At the time of writing the
-working tree runs **292 tests** (1 skipped: the stage/zip drift check, which
+working tree runs **296 tests** (1 skipped: the stage/zip drift check, which
 runs only inside the release gate). Read the number from the runner, not from
 this line.
 
@@ -232,6 +246,8 @@ conversion can never shift a hash.
 make test          # full suite — the source of truth for the count
 make score         # nextmsg.py vs the pass bar (needs private fixtures/)
 python forge.py lint
+python3 tools/gen_js_rules.py --check   # extension/rules.json in sync
+python3 scripts/check_docs.py           # required docs + relative links
 ```
 
 Windows: `py -3 -m unittest discover -s tests`.
@@ -252,9 +268,14 @@ Two parity checks, deliberately different:
   cleanly when `node` is unavailable. A synthetic parity pass is not a
   claim about the private-fixture bar.
 
-CI: `.github/workflows/ci.yml` runs `make test` and `python forge.py lint`
-on Ubuntu (Python 3.10, 3.12), and `py -3 -m unittest discover -s tests`
-plus `python forge.py lint` on Windows (Python 3.12). Read-only token,
+CI (`.github/workflows/ci.yml`): the test matrix runs the docs link-check
+and rules-sync check, `make test` and `python forge.py lint` on Ubuntu
+(Python 3.10, 3.12) and `py -3 -m unittest discover -s tests` plus
+`python forge.py lint` on Windows (Python 3.12). A separate `package` job on
+Ubuntu builds `scripts/package.sh` (stage tests + zip gate) and
+`scripts/build_store.py`, then runs `scripts/check_docs.py --artifacts` to
+assert the source zip carries the docs and the store zip carries none. Action
+versions are pinned to full commit SHAs; the token is read-only and there are
 no release or deploy steps.
 
 ## Human-simulation lab
@@ -363,38 +384,44 @@ surface and the builder the secondary one.
 
 ## What's Remaining
 
-This section lists only work that is not shipped; the same list with
-evidence lives in [TODO.md](TODO.md).
+Open work, release gates and blocked items live in [ROADMAP.md](ROADMAP.md);
+the audit snapshot that used to be `TODO.md` is archived at
+[docs/audits/TODO.md](docs/audits/TODO.md).
 
-**Pending next tag (on master, after `v2.0.0`):** release-readiness docs and
-CI — `LICENSE` (also added to the packaging requirements), `SECURITY.md`,
-`CHANGELOG.md`, `README.md`, `BUGS.md`/`TODO.md` re-audit,
-`.github/workflows/ci.yml`, and the synthetic public parity test. The
-`v2.0.0` tag stays at `d87e554`.
+**Next tag (`v2.0.1`, held):** the post-`v2.0.0` professionalization pass is
+on `master` — documentation suite (`CONTRIBUTING.md`, `ROADMAP.md`,
+`docs/`), audit migration to `docs/audits/`, MIT `LICENSE`, `SECURITY.md`,
+`PRIVACY.md`, CI (docs link-check, packaging validation, pinned Actions),
+GitHub presentation (issue forms, PR template, social preview, Dependabot,
+private vulnerability reporting). None of it is in the `v2.0.0` tag
+(`d87e554`), which stays immutable. `v2.0.1` waits on the live-browser smoke
+test.
 
-**Planned:**
+**Planned (not implemented):**
 
+- **Connect `brain.db` state to `nextmsg.py`** — the engine does not read
+  learned rules today.
 - **1-Click "Teach Brain" from `/next` and the extension** — user edits to
   the generated message feed `brain.db` (`phrasing_override` /
-  `nextmsg_rule` events). Not implemented; depends on connecting the brain
-  to the next-message engine first.
+  `nextmsg_rule` events). Depends on the item above.
 - **Optional Local Smart Mode (Ollama / one-shot analyst)** — when the rule
   engine hits a low-confidence `continue`, optionally query a local model
   or emit a one-shot analyst prompt while preserving the
-  zero-invented-decisions gate. Not implemented.
-- **Connect `brain.db` state to `nextmsg.py`** — the engine does not read
-  learned rules today. Not implemented.
+  zero-invented-decisions gate.
 
 **Blocked (outside this machine):**
 
 - **Live-browser smoke test** — load the store package in Chrome and Edge
-  and run the 7-host checklist in `store/SMOKE_TEST.md` (chatgpt.com,
-  claude.ai, gemini.google.com, chat.deepseek.com, perplexity.ai, grok.com,
-  copilot.microsoft.com). Not yet run; the build machine has no browser.
-  This blocks any claim that the extension works live on those hosts.
+  and run the 7-host checklist in [store/SMOKE_TEST.md](store/SMOKE_TEST.md)
+  (chatgpt.com, claude.ai, gemini.google.com, chat.deepseek.com,
+  perplexity.ai, grok.com, copilot.microsoft.com). Not yet run; the build
+  machine has no browser. This blocks `v2.0.1` and any claim that the
+  extension works live on those hosts.
 - **Chrome Web Store submission** — upload `dist/promptforge-extension-2.0.0.zip`
   with `STORE_LISTING.md`, `PRIVACY.md`, icons and screenshots; depends on
   the smoke test.
+- **Code of Conduct** — deferred until a real enforcement contact exists;
+  [CONTRIBUTING.md](CONTRIBUTING.md) states the expected behavior meanwhile.
 
 Shipped and removed from this list: target-aware short message synthesis
 (10/10 sendable, 0 edit-misses on fixtures), the P1–P5 red-team closures,

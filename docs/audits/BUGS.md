@@ -1,5 +1,11 @@
 # PromptForge — Adversarial Test Findings
 
+> **Archive (2026-12-20).** The full adversarial audit record, kept under
+> `docs/audits/` for provenance (originally `BUGS.md` at the repository
+> root). Every entry below is fixed and guarded by a regression test; the
+> fixes are recorded in [`CHANGELOG.md`](../../CHANGELOG.md), and current
+> status and open work live in [`ROADMAP.md`](../../ROADMAP.md).
+
 Target at audit time: `~/projects/lanes/adversary` (copy of `~/projects/promptforge`)
 Suite: `tests/test_adversarial.py` — 67 tests / 8 categories
 

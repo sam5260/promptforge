@@ -26,9 +26,17 @@ FILES_ANY = {"my.txt", "brain.db", "brain.db-wal", "brain.db-shm",
              ".DS_Store", "Thumbs.db"}
 
 REQUIRED = [
-    "LICENSE", "README.md", "Makefile", "run.sh", "nextmsg.py", "forge.py",
+    "LICENSE", "README.md", "CONTRIBUTING.md", "ROADMAP.md", "CHANGELOG.md",
+    "SECURITY.md", "PRIVACY.md", "STORE_LISTING.md",
+    "docs/ARCHITECTURE.md", "docs/USER_GUIDE.md", "docs/DEVELOPMENT.md",
+    "docs/EVALUATION.md", "docs/audits/BUGS.md", "docs/audits/TODO.md",
+    "store/SMOKE_TEST.md", "eval/rubric.md",
+    ".github/PULL_REQUEST_TEMPLATE.md",
+    "Makefile", "run.sh", "nextmsg.py", "forge.py",
     "website.py", "brain.py", "context_parser.py", ".gitignore",
-    "Open Website.bat", "scripts/package.sh", "tests/test_packaging.py",
+    "Open Website.bat", "scripts/package.sh", "scripts/check_docs.py",
+    "scripts/make_social_preview.py",
+    "tests/test_packaging.py",
     "extension/manifest.json", "specs", "web", "eval",
 ]
 

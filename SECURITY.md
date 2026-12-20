@@ -1,9 +1,17 @@
 # Security Policy — PromptForge
 
-Applies to PromptForge v2.0.0. PromptForge is an offline, stdlib-only prompt
-tool. It makes no outbound internet connections. The protections below are
-deterministic guards verified in source, not a claim of immunity to prompt
-injection, malware, browser attacks, or all threats.
+Applies to PromptForge v2.0.0 (released) and the unreleased `master` branch.
+PromptForge is an offline, stdlib-only prompt tool. It makes no outbound
+internet connections. The protections below are deterministic guards verified
+in source, not a claim of immunity to prompt injection, malware, browser
+attacks, or all threats.
+
+## Supported versions
+
+| Version | Supported |
+|---|---|
+| 2.0.x | Yes |
+| < 2.0 | No |
 
 ## 1. Scope
 
@@ -61,7 +69,7 @@ the user's browser/OS, and data the user later sends to an AI provider.
 - **Threat:** Credential-shaped strings in a transcript are echoed into cards, prompts, learned-brain samples, or exports.
 - **Implemented defense:** `nextmsg.py:1671-1709` defines `_SECRET_PATS` with **17** regexes (private key blocks, AWS, GitHub tokens/fine-grained PATs, Slack, Anthropic, `sk-` API keys, Stripe, GitLab, npm, HuggingFace, `sentinel_live_`, Google API keys, JWTs, DB connection URIs, bearer/token, `password`/`token`/key-value assignments). `extension/rules.json` carries the same 17 patterns via `tools/gen_js_rules.py`, enforced by `tests/test_extension_rules.py:149`. Ingress: `analyze` (`nextmsg.py:1864-1882`) sanitizes and `_scrub`s every turn/transcript before parsing. Egress: `_scrub_card` (`nextmsg.py:1760-1767`) recursively scrubs every string in the returned card, including `compiled_prompt` and `why` quotes. `brain.record` and `brain.export_json` also scrub (`brain.py:117-129,268-277`). `_redact_line_split_secrets` (`nextmsg.py:1647-1669`) catches tokens joined across a newline/turn boundary in raw transcripts.
 - **Verified by:** `tests/test_adversarial.py:69-133,428-449,896-909`; `tests/test_extension_rules.py:146-150`.
-- **Limit:** Regex/shape-based only; false negatives are expected for novel, encoded, or non-credential secrets (BUGS.md LIMIT-05). Split-token reassembly runs on the raw-transcript branch but not the pre-parsed `turns` branch (`nextmsg.py:1870-1882`). The scrubber is wired into `nextmsg.analyze` and brain storage, not into the builder endpoints (`/api/gen`, `/api/compile`, `/api/fix`, `/api/merge`, `/api/ensemble`, `/api/parse`, `/api/save`). The README's "16-pattern" wording is stale; the code and `rules.json` have 17.
+- **Limit:** Regex/shape-based only; false negatives are expected for novel, encoded, or non-credential secrets (`docs/audits/BUGS.md` LIMIT-05). Split-token reassembly runs on the raw-transcript branch but not the pre-parsed `turns` branch (`nextmsg.py:1870-1882`). The scrubber is wired into `nextmsg.analyze` and brain storage, not into the builder endpoints (`/api/gen`, `/api/compile`, `/api/fix`, `/api/merge`, `/api/ensemble`, `/api/parse`, `/api/save`). The README states the same 17-pattern count as the code and `rules.json`.
 
 ### Trojan Source / suspicious Unicode handling
 
@@ -110,7 +118,7 @@ the user's browser/OS, and data the user later sends to an AI provider.
 - **Threat:** Shipping dev-only localhost access or a key pin to the Chrome Web Store, or leaking dev files into the store zip.
 - **Implemented defense:** `scripts/build_store.py:42-68` removes `key` and `host_permissions`, rewrites extension CSP to `connect-src 'self'`, requires declared icons and existing files, copies only manifest + 6 JS/HTML/JSON files + 4 icons; validates `key`/`host_permissions`/`127.0.0.1` are absent, `importScripts("engine.js")` and `rules.json` references survive, and no `.py`/`.db`/`.md`/`__pycache__` files are staged (`build_store.py:70-91`); zips with `manifest.json` at the root and fixed timestamps (`build_store.py:93-115`). Verified `dist/promptforge-extension-2.0.0.zip` (11 entries, manifest at root, no `key`, no `host_permissions`, CSP `connect-src 'self'`, permissions `activeTab/scripting/sidePanel/clipboardWrite`). With no `host_permissions`, `background.js`'s `HAS_LOCAL_HOST` is false, so the localhost fetch is skipped; CSP `connect-src 'self'` also blocks it. `engine.js` loads `rules.json` via `chrome.runtime.getURL` (a packaged extension-resource fetch, not network). No `chrome.storage`/`localStorage`/cookies used; chat text is processed in memory and nothing is persisted.
 - **Verified by:** `tests/test_extension_rules.py:243-256`; zip inspection (read-only via `zipfile`); `PRIVACY.md`.
-- **Limit:** The store zip still contains the string constant `LOCAL_API = "http://127.0.0.1:8765/api/next"` and the `HAS_LOCAL_HOST` gate in `background.js` (dead code in the store manifest); it is blocked by both the missing host permission and CSP. The live-browser smoke test is documented as not yet run in the README (`store/SMOKE_TEST.md`); browser-level behavior was verified by static inspection and Node tests, not a live browser session. Store extension ID is assigned by the store and differs from the dev pinned ID.
+- **Limit:** The store zip still contains the string constant `LOCAL_API = "http://127.0.0.1:8765/api/next"` and the `HAS_LOCAL_HOST` gate in `background.js` (dead code in the store manifest); it is blocked by both the missing host permission and CSP. The live-browser smoke test is documented as not yet run in [`store/SMOKE_TEST.md`](store/SMOKE_TEST.md); browser-level behavior was verified by static inspection and Node tests, not a live browser session. Store extension ID is assigned by the store and differs from the dev pinned ID.
 
 ### Offline-first behavior
 
@@ -125,7 +133,7 @@ the user's browser/OS, and data the user later sends to an AI provider.
 
 **Design intentions / accepted tradeoffs (not bugs):** localhost-only single-user trust model with no authentication and `Origin`-less non-browser clients allowed; regex/heuristic detection (not a classifier) for secrets and injection; deterministic rule engine with no model; `brain.db` local learning only when taught; extension reads the active AI-chat tab only on user action/popup open; generated prompts are advisory text the user copies/sends; no cloud/telemetry/accounts.
 
-**Not implemented / future work (do not assume):** authentication/authorization or rate limiting on the localhost API; secret scrubbing in the builder/compile/save API responses; full Unicode confusable/homoglyph normalization; computed-style/shadow-DOM hidden-text sanitization; blocking (rather than alerting on) prompt injection; live-browser smoke test of the extension; the optional local "Smart Mode" / Ollama analyst and `nextmsg.py`-specific `phrasing_override`/`nextmsg_rule` learning roadmap items (README "What's Remaining"); OS-level sandboxing, malware protection, or browser-exploit protection; encryption at rest for `brain.db`; verification that the store extension's future CWS-assigned ID matches the dev pin (store build intentionally has no key).
+**Not implemented / future work (do not assume):** authentication/authorization or rate limiting on the localhost API; secret scrubbing in the builder/compile/save API responses; full Unicode confusable/homoglyph normalization; computed-style/shadow-DOM hidden-text sanitization; blocking (rather than alerting on) prompt injection; live-browser smoke test of the extension; the optional local "Smart Mode" / Ollama analyst and `nextmsg.py`-specific `phrasing_override`/`nextmsg_rule` learning roadmap items (see [`ROADMAP.md`](ROADMAP.md)); OS-level sandboxing, malware protection, or browser-exploit protection; encryption at rest for `brain.db`; verification that the store extension's future CWS-assigned ID matches the dev pin (store build intentionally has no key).
 
 No component claims immunity to prompt injection, malware, browser attacks, or all threats. This document describes specific, code-verified defenses and their limits.
 
@@ -140,7 +148,15 @@ No component claims immunity to prompt injection, malware, browser attacks, or a
 
 ## 5. Vulnerability Reporting
 
-Please use GitHub's **private vulnerability reporting** when it is enabled for this repository: on the repository page, open the **Security** tab and choose **Report a vulnerability**. Do not open a public issue containing exploit details or sensitive data. If private reporting is not available, open a minimal public issue that reveals no exploit details and ask the maintainer to enable a private channel. (No email address is listed for security reports.)
+GitHub **private vulnerability reporting** is enabled for this repository.
+Report through the Security tab (**Report a vulnerability**) or directly at:
+
+<https://github.com/sam5260/promptforge/security/advisories/new>
+
+Do not open a public issue containing exploit details or sensitive data. If
+the private form is unavailable to you for any reason, open a minimal public
+issue that reveals no exploit details and ask the maintainer to provide a
+private channel. No email address is listed for security reports.
 
 Include:
 

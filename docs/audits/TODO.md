@@ -1,4 +1,8 @@
-# PromptForge — TODO
+# PromptForge — TODO (audit snapshot, 2026-12-20)
+
+> **Archive.** Snapshot of open work at the `v2.0.0` audit, kept under
+> `docs/audits/` for provenance. The forward-looking plan, status and
+> release gates live in [`ROADMAP.md`](../../ROADMAP.md).
 
 Audited 2026-12-20 against `v2.0.0` (`d87e554`). This file lists **only work
 that is not shipped**. The 2026-12-19 multi-lane execution plan that used to
