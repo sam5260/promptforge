@@ -3,7 +3,7 @@
   "name": "PromptForge — AI Chat Analyzer & Prompt Giver",
   "version": "2.0.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuT1VJ38+dwx8D8yiA0JggYiPEgktb+HieA5/slDYBGSw5BrRm0hH0h1oVSn6Cd67OYaSPC0RB4LBqmCyTmK9XTaBAUVUd9HZQRLEyIafes/HzXk6qdN9sixEbGdOvTTQz5G8idN1/1pRZJoJjXqLqghsUPIEdEhw9Yxml2o+nFWrHIdfVU6sOCHFJEO5p1bTQ7/S6FS0rY61xMh1g4ce5gkhagj9WKYTnZImR8XBZB4MmlzFO27t93gzrHIHc4JXdoWpB1jMVEL2vUZA+xRLJl9xHcEhcdaztc58Czo12swAnLswb3e1PYhBk+uNPtpwisFDzuPw38vy+njawdQmNQIDAQAB",
-  "description": "Reads your active AI chat (ChatGPT, Claude, Gemini, DeepSeek, Perplexity, Grok) and gives the exact next prompt to send. 100% local & private.",
+  "description": "Reads your active AI chat and gives you the exact next prompt to send. Catches broken rules, errors, open questions. 100% local.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -17,9 +17,21 @@
   "background": {
     "service_worker": "background.js"
   },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
   "action": {
     "default_title": "PromptForge — Analyze AI Chat",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   },
   "side_panel": {
     "default_path": "popup.html"

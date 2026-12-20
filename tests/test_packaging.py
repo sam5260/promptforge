@@ -52,7 +52,9 @@ def zip_path() -> Path | None:
     env = os.environ.get("PF_ZIP")
     if env:
         return Path(env)
-    found = sorted((ROOT / "dist").glob("promptforge-*.zip"),
+    # repo release zip only — promptforge-extension-*.zip is the store package
+    found = sorted((p for p in (ROOT / "dist").glob("promptforge-*.zip")
+                    if "-extension-" not in p.name),
                    key=lambda p: p.stat().st_mtime)
     return found[-1] if found else None
 

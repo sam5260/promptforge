@@ -4,7 +4,7 @@
 PYTHON ?= python3
 
 .DEFAULT_GOAL := help
-.PHONY: help test score serve dist clean
+.PHONY: help test score serve dist store icons store-shots clean
 
 help:
 	@echo "PromptForge — make targets"
@@ -12,6 +12,9 @@ help:
 	@echo "  make score   score nextmsg.py against fixtures/ (private, never shipped)"
 	@echo "  make serve   start the web app at http://127.0.0.1:8765/"
 	@echo "  make dist    build dist/promptforge-<version>.zip (tests run from the stage)"
+	@echo "  make store   build the Chrome Web Store zip (offline engine, sanitised manifest)"
+	@echo "  make icons   regenerate extension/icons/* and store/assets/store_icon_128.png"
+	@echo "  make store-shots  regenerate store/screenshots/*.png (needs previews first)"
 	@echo "  make clean   remove dist/, __pycache__/ and *.pyc"
 	@echo "  make help    this list (default)"
 	@echo "  PYTHON=python make test    pick a different interpreter"
@@ -33,6 +36,16 @@ serve:
 
 dist:
 	bash scripts/package.sh
+
+store:
+	$(PYTHON) scripts/build_store.py
+
+icons:
+	$(PYTHON) scripts/make_icons.py
+
+store-shots:
+	$(PYTHON) scripts/preview_popup.py
+	$(PYTHON) scripts/make_store_shots.py
 
 clean:
 	rm -rf dist

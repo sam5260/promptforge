@@ -3,6 +3,11 @@
 // JS engine (engine.js + rules.json) when the server is stopped.
 
 const LOCAL_API = "http://127.0.0.1:8765/api/next";
+// The local Python bridge is optional. Store builds ship without the
+// localhost host permission; the packaged offline engine is the whole
+// extension in that build.
+const HAS_LOCAL_HOST = ((chrome.runtime.getManifest().host_permissions) || [])
+  .some(h => h.includes("127.0.0.1"));
 
 if (typeof importScripts === "function" && typeof PFEngine === "undefined") {
   importScripts("engine.js");
@@ -33,28 +38,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "PF_ANALYZE") {
     (async () => {
-      try {
-        const resp = await fetch(LOCAL_API, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-PromptForge-Client": "mv3-extension"
-          },
-          body: JSON.stringify({
-            turns: (Array.isArray(msg.turns) && msg.turns.length) ? msg.turns : null,
-            transcript: msg.transcript || "",
-            platform: msg.platform || "web",
-            use_brain: true
-          })
-        });
-        const data = await resp.json();
-        if (resp.ok && data && data.ok && data.card) {
-          data.card.engine_source = "local_python";
-          sendResponse({ ok: true, card: data.card });
-          return;
+      if (HAS_LOCAL_HOST) {
+        try {
+          const resp = await fetch(LOCAL_API, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-PromptForge-Client": "mv3-extension"
+            },
+            body: JSON.stringify({
+              turns: (Array.isArray(msg.turns) && msg.turns.length) ? msg.turns : null,
+              transcript: msg.transcript || "",
+              platform: msg.platform || "web",
+              use_brain: true
+            })
+          });
+          const data = await resp.json();
+          if (resp.ok && data && data.ok && data.card) {
+            data.card.engine_source = "local_python";
+            sendResponse({ ok: true, card: data.card });
+            return;
+          }
+        } catch (_) {
+          // Local Python server not running -> packaged offline engine fallback.
         }
-      } catch (_) {
-        // Local Python server not running -> packaged offline engine fallback.
       }
       try {
         const card = await offlineAnalyze(msg.turns, msg.transcript);

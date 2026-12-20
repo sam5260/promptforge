@@ -33,7 +33,8 @@ def li(text: str, cls: str = "") -> str:
     return f"<li{c}>{text}</li>"
 
 
-def render_filled(card: dict, platform: str = "claude.ai") -> str:
+def render_filled(card: dict, platform: str = "claude.ai",
+                  mode: str = "compiled_prompt", engine: str = "local") -> str:
     src = (ROOT / "extension" / "popup.html").read_text(encoding="utf-8")
     # drop the controller script: nothing executes in a static render
     src = src.replace('<script src="popup.js"></script>', "")
@@ -57,8 +58,10 @@ def render_filled(card: dict, platform: str = "claude.ai") -> str:
     src = src.replace('id="result-area" hidden', 'id="result-area"')
 
     state = card.get("state", "continue").replace("_", " ").upper()
-    pill_cls = "engine-pill live"
-    pill_txt = "python + brain.db"
+    if engine == "local":
+        pill_cls, pill_txt = "engine-pill live", "python + brain.db"
+    else:
+        pill_cls, pill_txt = "engine-pill", "offline engine"
     src = src.replace('<span class="engine-pill" id="engine-pill">standby</span>',
                       f'<span class="{pill_cls}" id="engine-pill">{esc(pill_txt)}</span>')
     src = src.replace('id="status">Reads ChatGPT', 'id="status">Ready — edit if needed, then click Insert into AI Chat. Reads ChatGPT')
@@ -71,7 +74,14 @@ def render_filled(card: dict, platform: str = "claude.ai") -> str:
     if card.get("your_call"):
         src = src.replace('id="b-call" hidden', 'id="b-call"')
 
-    body = card.get("compiled_prompt") or card.get("message", "")
+    if mode == "message":
+        body = card.get("message", "")
+        src = src.replace('<div class="tab active" id="tab-prompt">',
+                          '<div class="tab" id="tab-prompt">')
+        src = src.replace('<div class="tab" id="tab-msg">',
+                          '<div class="tab active" id="tab-msg">')
+    else:
+        body = card.get("compiled_prompt") or card.get("message", "")
     src = src.replace('<textarea class="out-box" id="out-box" spellcheck="false"></textarea>',
                       f'<div class="out-box" id="out-box">{esc(body)}</div>')
 
@@ -108,13 +118,31 @@ def render_filled(card: dict, platform: str = "claude.ai") -> str:
     return src
 
 
-def to_png(html_path: Path, png_base: Path, height: int = 860) -> list[Path]:
+def trim_png(png: Path, pad: int = 24) -> None:
+    from PIL import Image
+    im = Image.open(png).convert("RGB")
+    w, h = im.size
+    bg = (13, 17, 23)
+    last = 0
+    for y in range(h - 2, -1, -1):   # skip the 1px white page edge
+        c = sum(1 for x in range(0, w, 4) if im.getpixel((x, y)) != bg)
+        if c > 50:
+            last = y
+            break
+    bottom = min(h, last + pad)
+    if bottom < h:
+        im.crop((0, 0, w, bottom)).save(png)
+
+
+def to_png(html_path: Path, png_base: Path) -> Path:
     from weasyprint import HTML  # imported late so --help stays cheap
     pdf = png_base.with_suffix(".pdf")
     HTML(string=html_path.read_text(encoding="utf-8"), base_url=str(ROOT)).write_pdf(pdf)
     subprocess.run(["pdftoppm", "-r", "200", "-png", "-singlefile",
                     str(pdf), str(png_base)], check=True)
-    return [png_base.with_suffix(".png")]
+    png = png_base.with_suffix(".png")
+    trim_png(png)
+    return png
 
 
 def main() -> int:
@@ -122,12 +150,12 @@ def main() -> int:
     outdir.mkdir(parents=True, exist_ok=True)
     card = nextmsg.analyze(TRANSCRIPT)
     (outdir / "card.json").write_text(json.dumps(card, indent=2, ensure_ascii=False), encoding="utf-8")
-    html_doc = render_filled(card)
-    hp = outdir / "popup_filled.html"
-    hp.write_text(html_doc, encoding="utf-8")
-    pngs = to_png(hp, outdir / "popup")
-    for p in pngs:
-        print(p, p.stat().st_size)
+    for engine, suffix in (("local", ""), ("offline", "_offline")):
+        for mode, name in (("compiled_prompt", "popup"), ("message", "popup_message")):
+            hp = outdir / f"{name}{suffix}_{mode}.html"
+            hp.write_text(render_filled(card, mode=mode, engine=engine), encoding="utf-8")
+            png = to_png(hp, outdir / f"{name}{suffix}")
+            print(png, png.stat().st_size)
     return 0
 
 

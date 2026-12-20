@@ -244,6 +244,22 @@ The same tree and version produce the same bytes on the same Python/zlib
 build. Release zips are deterministic in layout everywhere: no host paths,
 no mtimes, no bytecode, no private state.
 
+## Chrome Web Store package
+
+```
+python3 scripts/make_icons.py   # extension/icons/* + store/assets/store_icon_128.png
+make store-shots                # popup previews -> store/screenshots/*.png (1280x800)
+make store                      # dist/promptforge-extension-2.0.0.zip (11 files, deterministic)
+```
+
+`scripts/build_store.py` stages the extension only: strips the dev `key`
+pin, drops `host_permissions` and the localhost CSP (`background.js` skips
+the local bridge when no host permission is declared), requires icons, puts
+`manifest.json` at the zip root, and prints the sha256. Listing copy,
+permission justifications and data-use answers live in `STORE_LISTING.md`;
+the privacy policy is `PRIVACY.md`; the live-browser smoke checklist is
+`store/SMOKE_TEST.md` (not yet run — the build machine has no browser).
+
 ## History
 
 - **v1** (`e044820`, `230e123`) — 12-file CLI: field specs, prompt
