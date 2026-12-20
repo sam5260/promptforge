@@ -270,7 +270,7 @@ Two parity checks, deliberately different:
 
 CI (`.github/workflows/ci.yml`): the test matrix runs the docs link-check
 and rules-sync check, `make test` and `python forge.py lint` on Ubuntu
-(Python 3.10, 3.12) and `py -3 -m unittest discover -s tests` plus
+(Python 3.10, 3.12) and `python -m unittest discover -s tests` plus
 `python forge.py lint` on Windows (Python 3.12). A separate `package` job on
 Ubuntu builds `scripts/package.sh` (stage tests + zip gate) and
 `scripts/build_store.py`, then runs `scripts/check_docs.py --artifacts` to
