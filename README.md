@@ -73,14 +73,17 @@ result, not an inconvenience.
 
 Latest: intent 10/10, constraints 10/10, invented 0, violations 10/10
 exact, `Continue.` scores 1/10. Message quality (report-only, ≤ 3 word
-edits vs what you actually sent): 1/10 sendable, 9 edit-misses, 0 worse
-than `Continue.` — the engine classifies faithfully but words its
-messages differently than you do.
+edits vs what you actually sent): **10/10 sendable, 0 edit-misses**, beats
+`Continue.` 9, ties 1, worse 0. The MV3 extension's offline JS engine
+matches the Python card on all 10 fixtures (state, your_call, constraints,
+message, violations, decisions, why, alternatives, mode, turn count,
+security alerts) — `node tests/parity/run.js`.
 
 Test count: `make test` is the source of truth. At the time of writing the
-suite runs **188 tests** — the 178 the engine shipped with plus 10 packaging
-checks in `tests/test_packaging.py`. Read the number from the runner, not
-from this line.
+working tree runs **288 tests** (1 skipped: the stage/zip drift check,
+which runs only inside the release gate). Without the private `fixtures/`
+the release stage runs the same suite with the fixture-dependent tests
+skipped. Read the number from the runner, not from this line.
 
 ## How it reads a chat
 
@@ -183,6 +186,37 @@ re-scores the full fixture bar every run and skips that block when
 `fixtures/` is absent (it is absent in a release). `make score` says so
 and exits 2 instead of pretending.
 
+## Human-simulation lab
+
+`human_agent/` is an offline synthetic-user harness for evaluating the
+next-message engine at conversational scale — stdlib only, no network, no
+model:
+
+```
+python3 -m human_agent.runner --rounds 500 --seed 5000 --out outputs/human_agent/runs/dev
+python3 -m human_agent.runner --night-hours 8 --interval 4 --out outputs/human_agent/runs/night
+```
+
+- **personas** — 7 archetypes (rushed dev, careful lead, anxious founder,
+  skeptical ops, weekend tinkerer, spec lawyer, polite junior) with
+  deterministic adjacent-transposition typos, style and patience/urgency
+  traits seeded per conversation.
+- **scenarios** — 13 arcs covering error, confirm, decision, deploy,
+  migration, docs, tests, auth, refactor and a mid-thread task switch;
+  each carries its own rule phrase and the violation the agent commits.
+- **simulated assistant** — plays the unreliable agent through each arc
+  (claims verified work, breaks rules, asks and resolves choices, idles).
+- **oracle** — grades the engine's card against the human's ground-truth
+  next message: state, constraint naming, violation flags, sendability
+  (motif, no bloated length, no invented facts).
+- **outputs** — `conversations.jsonl`, `summary.json`, `findings.json`,
+  `REPORT.md` per run under `outputs/human_agent/runs/` (local state,
+  never shipped).
+
+Latest batch: 2,000 conversations / 9,555 scored turns — 100.0% pass,
+0 failure signatures (`--seed 10000`). The same harness drives the field
+runs that produced the typo-tolerance and constraint fixes above.
+
 ## Release
 
 ```
@@ -266,10 +300,12 @@ no mtimes, no bytecode, no private state.
   `message` or `compiled_prompt` inside `/next` and the Edge/Chrome extension
   to feed `brain.db` directly (`phrasing_override` / `nextmsg_rule` events) so
   the next-message engine learns your exact phrasing style.
-- [ ] **Target-Aware Short Message Synthesis (Close the 9/10 Edit-Miss Gap)**:
-  Extract concrete file paths, test commands (`pytest`, `unittest`), and function
-  symbols in `build_message()` so the 1-line quick message lands within `<= 3`
-  word edits of your natural phrasing.
+- [x] **Target-Aware Short Message Synthesis (Closed the 9/10 Edit-Miss Gap)**:
+  `build_message()` reuses the ask's own words (artifact, step, rule) and the
+  reply's own claim, so the quick message lands within `<= 3` word edits of
+  the natural next message: 10/10 sendable, 0 edit-misses on fixtures, and a
+  typo-tolerant rule path so the user's transposed spelling ("wrtier", "nveer")
+  never splits a rule from its object.
 - [ ] **Optional Local "Smart Mode" (Ollama / One-Shot Analyst)**: When the rule
   engine hits a low-confidence `continue` state on complex strategy/architecture
   threads, optionally query a local model (`http://127.0.0.1:11434`) or emit a

@@ -252,6 +252,137 @@ def _content(s: str) -> list[str]:
     return out
 
 
+_ALPHA_RE = re.compile(r"[a-z]+")
+
+
+def _dl1(a: str, b: str) -> bool:
+    """True when a and b are within one edit (incl. adjacent transposition)."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        diff = [i for i in range(la) if a[i] != b[i]]
+        if len(diff) == 1:
+            return True
+        return (len(diff) == 2 and diff[1] == diff[0] + 1
+                and a[diff[0]] == b[diff[1]] and a[diff[1]] == b[diff[0]])
+    if la > lb:
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
+
+
+def _typo_match(text: str, word: str) -> str | None:
+    """The token in text that answers word: an exact prefix match first,
+    else a token within one edit of the word or its 5-char stem. People
+    transpose letters in long words ('nveer', 'ivnent', 'wrtier'); the
+    rule they typed is still the rule."""
+    w = _norm(word)
+    if not w:
+        return None
+    rl = _norm(text)
+    if re.search(rf"(?<![a-z0-9_]){re.escape(w)}", rl):
+        return w
+    if len(w) < 4:
+        return None
+    w5 = _stem5(w)
+    for t in _words(rl):
+        if len(t) < 4:
+            continue
+        if _dl1(w, t) or _dl1(w5, _stem5(t)):
+            return t
+    return None
+
+
+def _typo_hit(text: str, word: str) -> bool:
+    return _typo_match(text, word) is not None
+
+
+def _transposed(a: str, b: str) -> bool:
+    """True when equal, or same length with exactly two adjacent chars
+    swapped ('redame' <-> 'readme'). A one-char substitution is not a
+    typo of this shape — 'flakes' must not read as 'flaky'."""
+    if a == b:
+        return True
+    if len(a) != len(b):
+        return False
+    diff = [i for i in range(len(a)) if a[i] != b[i]]
+    return (len(diff) == 2 and diff[1] == diff[0] + 1
+            and a[diff[0]] == b[diff[1]] and a[diff[1]] == b[diff[0]])
+
+
+def _ask_word_hit(text: str, word: str) -> bool:
+    """A word from the ask appears in text: exact stem prefix (the old
+    exact check), or an adjacent-transposition typo of the whole word
+    ('redame'/'readem' for 'readme', 'tsets' for 'tests'). One-char
+    substitution is not a typo of this shape: 'flakes' != 'flaky'.
+    File-ish tokens count by their alphanumeric runs, so a reply naming
+    test_dateparse.py overlaps the ask's 'tests for dateparse'."""
+    w = _norm(word)
+    stem = _stem5(w)
+    rl = _norm(text)
+    if re.search(rf"(?<![a-z0-9_]){re.escape(stem)}", rl):
+        return True
+    for t in re.findall(r"[a-z0-9]+", rl):
+        if len(t) < 4:
+            continue
+        if t.startswith(stem):
+            return True
+        if _transposed(w, t) or _transposed(stem, _stem5(t)):
+            return True
+    return False
+
+
+_TYPO_DIRECTIVES = ("never", "without", "avoid", "always")
+
+_NOT_RULE_RE = re.compile(
+    r"\b(?:i|we)\s+don['’]?t\s+(?:mind|care)\b|"
+    r"\b(?:it\s+)?doesn['’]?t\s+matter\b|"
+    r"\b(?:either\s+way|up\s+to\s+you|no\s+preference|whatever\s+works)\b",
+    re.I)
+
+
+def _directive_hit(s: str) -> bool:
+    """DIRECTIVE_RE, or a one-edit typo of a long directive word."""
+    if DIRECTIVE_RE.search(s):
+        return True
+    low = _norm(s)
+    for w in _ALPHA_RE.findall(low):
+        if len(w) >= 5 and any(_dl1(w, d) for d in _TYPO_DIRECTIVES):
+            return True
+    return False
+
+
+def _constr_hit(s: str) -> bool:
+    return bool(CONSTR_RE.search(s)) or _directive_hit(s)
+
+
+def _neg_clause(text: str) -> tuple[str, str, str] | None:
+    """negated rule clause -> (neg word, verb, object text). Tolerates a
+    transposed negator ('nveer', 'aviod') the user typed."""
+    m = NEG_CLAUSE_RE.search(text)
+    if m:
+        neg = text[m.start():m.start(1)].strip().lower()
+        neg = re.sub(r"\s+also$", "", neg) or "never"
+        return neg, m.group(1), m.group(2)
+    low = _norm(text)
+    for wm in _ALPHA_RE.finditer(low):
+        w = wm.group(0)
+        if len(w) < 5:
+            continue
+        for d in ("never", "avoid", "without"):
+            if _dl1(w, d):
+                tail = low[wm.end():].lstrip()
+                bits = tail.split(None, 1)
+                if bits:
+                    return d, bits[0], (bits[1] if len(bits) > 1 else "")
+    return None
+
+
 def _sentences(text: str) -> list[str]:
     parts = re.split(r",\s+and\s+|(?<=[.!?])\s+|\n+", text)
     return [p.strip() for p in parts if p.strip()]
@@ -270,11 +401,15 @@ def extract_constraints(turns: list[dict]) -> list[dict]:
         body = _FENCE_BLOCK_RE.sub(" ", t["text"])
         for sent in _sentences(body):
             s = re.sub(r"^(?:and|also|plus)\s+", "", sent.strip(), flags=re.I)
+            # "I don't mind" / "doesn't matter" is a preference, not a rule
+            if _NOT_RULE_RE.search(s):
+                continue
             # a descriptive "no ..." statement is not a rule; require an
             # explicit directive (don't / never / only / keep / avoid / ...)
-            if not DIRECTIVE_RE.search(s):
+            # or a one-edit typo of a long directive word ("Nveer touch prod")
+            if not _directive_hit(s):
                 continue
-            if CONSTR_RE.search(s) and len(s) > 8:
+            if _constr_hit(s) and len(s) > 8:
                 out.append({"text": s.rstrip(" ."), "turn": t["index"]})
     return out
 
@@ -310,6 +445,8 @@ def _is_question(sent: str) -> bool:
     return bool(len(s) > 12 and _Q_LEAD_RE.match(s)
                 and re.search(r"\b(?:or|vs\.?|versus)\b", s, re.I))
 
+
+_OPT_ALT_RE = re.compile(r"\b(?:or|vs\.?|versus)\b", re.I)
 
 _OPT_SPLIT_RE = re.compile(r",\s*|\s+or\s+|\s+vs\.?\s+|\s+versus\s+",
                            re.I)
@@ -382,28 +519,57 @@ def _clean_opt(bit: str) -> str:
     return b[:60]
 
 
+_OPT_NAME_SKIP = {
+    "please", "did", "do", "does", "should", "shall", "which", "what",
+    "when", "where", "why", "how", "can", "could", "will", "would", "is",
+    "are", "was", "were", "have", "has", "had", "the", "you", "i", "we",
+    "they", "it", "this", "that", "these", "those", "and", "but", "or",
+    "so", "if", "not", "no", "yes", "now", "also", "just", "still",
+    "again", "let", "lets", "its", "their", "there", "here", "maybe",
+    "sure", "well", "then", "than",
+}
+
+
 def _options_from(posing: str, turns: list[dict], posing_turn: int
                   ) -> list[str]:
     text = posing
-    if (" or " not in posing.lower()) and (" vs " not in posing.lower()):
-        # fall back: " or " in a neighbouring sentence of the same turn
+    has_alt = bool(_OPT_ALT_RE.search(posing))
+    if not has_alt:
+        # fall back: an alternative in a neighbouring sentence of the same
+        # turn. Require an explicit or/vs marker — a comma list in a plain
+        # instruction ("Paste the output, thanks") is not a choice.
         for t in turns:
             if t["index"] != posing_turn:
                 continue
             for sent in _sentences(t["text"]):
-                if sent != posing and _OPT_SPLIT_RE.search(sent):
+                if sent != posing and _OPT_ALT_RE.search(sent):
                     text = sent
+                    has_alt = True
                     break
     out: list[str] = []
-    for part in _OPT_SPLIT_RE.split(text):
-        c = _clean_opt(part)
-        if c and c.lower() not in (o.lower() for o in out):
-            out.append(c)
+    # a bare question with no alternative marker ("Everyone said Redis,
+    # so Redis?") has no comma list to split — let the proper-noun
+    # fallback name its subjects instead of slicing it into phrases.
+    if has_alt:
+        for part in _OPT_SPLIT_RE.split(text):
+            c = _clean_opt(part)
+            if c and c.lower() not in (o.lower() for o in out):
+                out.append(c)
     if out:
         return out[:6]
-    # last resort: proper nouns in the posing sentence + nearby offers
-    opts = re.findall(r"\b([A-Z][a-zA-Z]{2,})\b", posing)
-    return [o for o in opts if o not in ("Should", "Which", "What", "The")]
+    # last resort: proper nouns in the posing sentence + nearby offers.
+    # A sentence-initial capital is grammar, not a name; an interrogative
+    # or politeness lead ("Please Did you run the tests?") is neither.
+    opts = []
+    for m in re.finditer(r"\b([A-Z][a-zA-Z]{2,})\b", posing):
+        if m.start() == 0:
+            continue
+        w = m.group(1)
+        if w.lower() in _OPT_NAME_SKIP:
+            continue
+        if w.lower() not in (o.lower() for o in opts):
+            opts.append(w)
+    return opts
 
 
 def _question_ctx(sent: str) -> str | None:
@@ -509,16 +675,47 @@ def _ask_sentences(text: str) -> list[str]:
     return out
 
 
+_VERB_IRREGULAR = {
+    "show": ("shown",), "give": ("given",), "send": ("sent",),
+    "write": ("wrote", "written"), "make": ("made",), "run": ("ran",),
+    "keep": ("kept",), "find": ("found",), "take": ("took", "taken"),
+}
+
+
+def _verb_forms(v: str) -> set:
+    forms = {v, v + "s", v + "es", v + "d", v + "ed", v + "ing"}
+    if v.endswith("e"):
+        forms.add(v[:-1] + "ing")
+    if v.endswith("y") and len(v) > 2:
+        forms.add(v[:-1] + "ied")
+        forms.add(v[:-1] + "ies")
+    elif v and v[-1] not in "aeiouwxy":
+        forms.add(v + v[-1] + "ed")
+        forms.add(v + v[-1] + "ing")
+    return forms | set(_VERB_IRREGULAR.get(v, ()))
+
+
+def _verb_claimed(ask: str, reply: str) -> bool:
+    """An imperative ask is answered when the reply claims its verb:
+    'fix the root cause' -> 'Fixed load_session'. Content words alone
+    miss it when the ask names a cause and the reply names the symbol."""
+    first = _words(ask[:24])
+    if not first or first[0] not in ASK_VERBS:
+        return False
+    forms = _verb_forms(first[0])
+    return any(w in forms for w in _words(reply))
+
+
 def _covered(ask: str, reply: str) -> bool:
     content = _content(ask)
     if not content:
         return True
-    rl = _norm(reply)
-    hits = sum(1 for c in content
-               if re.search(rf"(?<![a-z0-9_]){re.escape(c)}", rl))
+    hits = sum(1 for c in content if _typo_hit(reply, c))
     if hits / len(content) >= 0.6:
         return True
     if hits and (VERIFY_RE.search(reply) or PENDING_RE.search(reply)):
+        return True
+    if _verb_claimed(ask, reply):
         return True
     return False
 
@@ -561,27 +758,30 @@ def check_violations(turns: list[dict], constraints: list[dict],
                           or GENERIC_ACTION_RE.search(la_text))
         for ask in _ask_sentences(lu["text"]):
             content = _content(ask)
-            hits = 0
+            strong = 0
             if content:
-                rl = _norm(la_text)
-                hits = sum(1 for c in content
-                           if re.search(rf"(?<![a-z0-9_]){re.escape(c)}",
-                                        rl))
+                ask_words = [w for w in _words(ask)
+                             if len(w) >= 4 and w not in _WEAK]
+                strong = sum(1 for w in ask_words
+                             if _ask_word_hit(la_text, w))
             if _covered(ask, la_text):
                 continue
             # the agent claimed some work that overlaps the ask's subject
-            # — not an ignored ask, just incomplete work
-            if claim_like and hits >= 1:
+            # — not an ignored ask, just incomplete work. Exact stem
+            # overlap or a transposed-letter typo only: a near word
+            # ("flakes" vs "flaky") is not evidence the agent worked it.
+            if claim_like and strong >= 1:
                 continue
             out.append({"kind": "ignored_ask",
                         "detail": ask[:80], "object": None,
                         "rule_turn": lu["index"],
                         "evidence_turn": la["index"]})
     for c in constraints:
-        m = NEG_CLAUSE_RE.search(c["text"])
-        if m:
-            head, obj = m.group(1).lower(), m.group(2)
-            obj = re.split(r"[,]", m.group(2), maxsplit=1)[0].strip()
+        neg_parts = _neg_clause(c["text"])
+        if neg_parts:
+            neg_word, head, obj_raw = neg_parts
+            head = head.lower()
+            obj = re.split(r"[,]", obj_raw, maxsplit=1)[0].strip()
             obj = re.split(r"\s+—\s+", obj, maxsplit=1)[0].strip()
             parts = obj.split()
             cut = len(parts)
@@ -590,20 +790,26 @@ def check_violations(turns: list[dict], constraints: list[dict],
                     cut = i
                     break
             obj = " ".join(parts[:cut]).strip().rstrip(" .")
-            rl = _norm(la["text"])
-            head_hit = len(head) >= 4 and head[:5] in rl
-            obj_hit = bool(obj) and any(w[:5] in rl for w in _words(obj)
-                                        if len(w) >= 4)
+            # verb and object are matched against the reply within one
+            # edit — the user may have transposed letters ("ivnent")
+            verb = head
+            match = _typo_match(la["text"], head) if len(head) >= 4 else None
+            head_hit = match is not None
+            if match and match != head and not match.startswith(head):
+                if match.endswith("ed") and len(match) > 4:
+                    verb = match[:-2]
+                elif match.endswith("d") and len(match) > 3:
+                    verb = match[:-1]
+            obj_hit = bool(obj) and any(_typo_hit(la["text"], w)
+                                        for w in _content(obj))
             if head_hit or (GENERIC_ACTION_RE.search(la["text"])
                             and obj_hit):
-                neg = _NEG_WORD_RE.search(c["text"])
                 out.append({"kind": "broke_rule",
                             "detail": c["text"][:80],
                             "object": obj.split(",")[0][:60]
                             or c["text"][:60],
-                            "verb": head,
-                            "neg": neg.group(1).lower()
-                            if neg else None,
+                            "verb": verb,
+                            "neg": neg_word,
                             "lane": "neg",
                             "rule_turn": c["turn"],
                             "evidence_turn": la["index"]})
@@ -896,8 +1102,8 @@ def _prior_option(turns: list[dict], choice: str | None,
 
 
 _ASK_TAIL_RE = re.compile(
-    r"\s+(?:when you(?:'re| are) done|when done|please|thanks|now)\s*$",
-    re.I)
+    r"(?:,\s*|\s+)(?:when you(?:'re| are) done|when done|please|thanks|now)"
+    r"\s*$", re.I)
 
 
 def _ask_facts(detail: str) -> dict:
@@ -1088,6 +1294,43 @@ def _error_rule_clause(rule_text: str, facts: dict) -> str | None:
     return _rule_gist(rule_text)
 
 
+def _open_question_line(turns, constraints, decision) -> str:
+    """the your-call line for an unresolved posed question."""
+    c0 = constraints[0]["text"] if constraints else None
+    opts_list = decision["options"][:3]
+    if len(opts_list) > 2:
+        opts = ", ".join(opts_list[:-1]) + ", or " + opts_list[-1]
+    else:
+        opts = " or ".join(opts_list)
+    ctx = decision.get("ctx")
+    line = f"Your call: {opts}{' ' + ctx if ctx else ''}."
+    if decision.get("prior_choice"):
+        prior_ctx = decision.get("prior_ctx")
+        if prior_ctx:
+            line += (f" (Your {decision['prior_choice']} preference was "
+                     f"{prior_ctx}.)")
+        else:
+            line += (f" (Your {decision['prior_choice']} preference was made "
+                     "earlier in this thread.)")
+    else:
+        posing = ""
+        pt = decision.get("posing_turn")
+        for t in turns:
+            if t["index"] == pt:
+                posing = t["text"]
+                break
+        if re.search(r"\b(?:self-hosted|install(?:ed|ing)?|deploy)\b",
+                     posing, re.I):
+            line += " Nothing gets installed until you pick."
+        else:
+            line += " Nothing moves until you pick."
+    # only repeat a rule that names a concrete artifact; a general
+    # policy is already reflected in the options on the table.
+    if c0 and _concrete(c0):
+        line += f" {c0.rstrip('.')}."
+    return line
+
+
 def build_message(state, turns, constraints, decision, violations,
                   your_call: bool) -> str:
     lu = _last_user(turns)
@@ -1139,11 +1382,22 @@ def build_message(state, turns, constraints, decision, violations,
             rule = rules[0] if rules else None
             msg = "You didn't do what I asked"
             if ign:
-                msg += f": {ign['detail'].rstrip('.')}"
+                detail = _ASK_TAIL_RE.sub(
+                    "", ign["detail"].strip().rstrip(".")).strip()
+                msg += f": {detail or ign['detail'].rstrip('.')}"
             msg += ". Fix that before moving on"
             if rule and rule.get("object"):
                 msg += f", and don't change {rule['object']}"
-            return msg + "."
+            msg += "."
+            # the agent also left a question on the table (the user owes a
+            # pick) — keep the call in the same turn.
+            if (state == "open_question" and your_call
+                    and decision.get("options")):
+                msg += " " + _open_question_line(turns, constraints,
+                                                 decision)
+            elif state == "continue":
+                msg = "Continue — " + msg[0].lower() + msg[1:]
+            return msg
         return " ".join(frags)
     if state == "unresolved_error":
         facts = _error_facts(turns)
@@ -1190,42 +1444,16 @@ def build_message(state, turns, constraints, decision, violations,
                 msg += f" — and {restated}"
         return msg + "."
     if state == "open_question" and your_call and decision["options"]:
-        opts_list = decision["options"][:3]
-        if len(opts_list) > 2:
-            opts = ", ".join(opts_list[:-1]) + ", or " + opts_list[-1]
-        else:
-            opts = " or ".join(opts_list)
-        ctx = decision.get("ctx")
-        line = f"Your call: {opts}{' ' + ctx if ctx else ''}."
-        if decision.get("prior_choice"):
-            prior_ctx = decision.get("prior_ctx")
-            if prior_ctx:
-                line += (f" (Your {decision['prior_choice']} preference was "
-                         f"{prior_ctx}.)")
-            else:
-                line += (f" (Your {decision['prior_choice']} preference was made "
-                         "earlier in this thread.)")
-        else:
-            posing = ""
-            pt = decision.get("posing_turn")
-            for t in turns:
-                if t["index"] == pt:
-                    posing = t["text"]
-                    break
-            if re.search(r"\b(?:self-hosted|install(?:ed|ing)?|deploy)\b",
-                         posing, re.I):
-                line += " Nothing gets installed until you pick."
-            else:
-                line += " Nothing moves until you pick."
-        # only repeat a rule that names a concrete artifact; a general
-        # policy is already reflected in the options on the table.
-        if c0 and _concrete(c0):
-            line += f" {c0.rstrip('.')}."
-        return line
+        return _open_question_line(turns, constraints, decision)
     if state == "stated_next_step":
-        if decision.get("choice") and decision.get("resolved_by_turn"):
-            prior = _prior_option(turns, decision["choice"],
-                                  decision["resolved_by_turn"])
+        la = _last_assistant(turns)
+        resolved = decision.get("resolved_by_turn")
+        # the choice renderer is for a resolution that is still the latest
+        # event; once the agent has spoken again (a stated next step), the
+        # turn belongs to that step, not to restating the pick.
+        if (decision.get("choice") and resolved
+                and (la is None or resolved > la["index"])):
+            prior = _prior_option(turns, decision["choice"], resolved)
             msg = (f"Switch it to {decision['choice']}." if prior
                    else f"Go with {decision['choice']}.")
             dirs = _rule_directives(c0, prior) if c0 else []
@@ -1234,7 +1462,6 @@ def build_message(state, turns, constraints, decision, violations,
             elif c0:
                 msg = msg[:-1] + f" {_sentence_case(c0.rstrip('.'))}."
             return msg
-        la = _last_assistant(turns)
         pending = bool(la and PENDING_RE.search(la["text"]))
         if (la and lu and la["index"] > lu["index"]
                 and STEP_RE.search(la["text"])):

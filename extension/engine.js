@@ -12,7 +12,8 @@
     "ROLE_RE", "ROLE_HEADING_RE", "ERROR_RE", "RESOLVE_RE", "CLAIM_RE",
     "VERIFY_RE", "PENDING_RE", "BIG_RE", "CONTINUE_RE", "STEP_RE",
     "CONSTR_RE", "DIRECTIVE_RE", "GENERIC_ACTION_RE", "NEG_CLAUSE_RE",
-    "_NEG_WORD_RE", "_ALWAYS_RE", "_CHOICE_DO_RE", "_OPT_SPLIT_RE",
+    "_NEG_WORD_RE", "_ALWAYS_RE", "_CHOICE_DO_RE", "_OPT_ALT_RE",
+    "_OPT_SPLIT_RE",
     "_OPT_VERB_CUT_RE", "_OPT_QUAL_META_RE", "_OPT_TAIL_CUT_RE",
     "_INVISIBLE_INJECTION_RE"
   ];
@@ -171,6 +172,7 @@
       weakWords: new Set(doc.weak_words || []),
       optHeadStrip: new Set(doc.opt_head_strip || []),
       objDirWords: new Set(doc.obj_dir_words || []),
+      optNameSkip: new Set(doc.opt_name_skip || []),
       whyReasons: doc.why_reasons,
       alternatives: doc.alternatives,
       promptInjection,
@@ -430,27 +432,38 @@
 
   function optionsFrom(posing, turns, posingTurn) {
     let text = posing;
-    if (!posing.toLowerCase().includes(" or ") &&
-        !posing.toLowerCase().includes(" vs ")) {
+    let hasAlt = R.patterns._OPT_ALT_RE.test(posing);
+    if (!hasAlt) {
       for (const t of turns) {
         if (t.index !== posingTurn) continue;
         for (const sent of sentences(t.text)) {
-          if (sent !== posing && R.patterns._OPT_SPLIT_RE.test(sent)) {
+          if (sent !== posing && R.patterns._OPT_ALT_RE.test(sent)) {
             text = sent;
+            hasAlt = true;
             break;
           }
         }
       }
     }
     const out = [];
-    for (const part of text.split(R.patterns._OPT_SPLIT_RE)) {
-      const c = cleanOpt(part);
-      if (c && !out.some(o => o.toLowerCase() === c.toLowerCase())) out.push(c);
+    // a bare question with no alternative marker ("Everyone said Redis,
+    // so Redis?") has no list to split — let the proper-noun fallback
+    // name its subjects instead of slicing it into phrases.
+    if (hasAlt) {
+      for (const part of text.split(R.patterns._OPT_SPLIT_RE)) {
+        const c = cleanOpt(part);
+        if (c && !out.some(o => o.toLowerCase() === c.toLowerCase())) out.push(c);
+      }
     }
     if (out.length) return out.slice(0, 6);
+    // last resort: proper nouns in the posing sentence + nearby offers.
+    // A sentence-initial capital is grammar, not a name; an interrogative
+    // or politeness lead ("Please Did you run the tests?") is neither.
     const opts = [];
     for (const m of posing.matchAll(/\b([A-Z][a-zA-Z]{2,})\b/g)) {
-      if (!["Should", "Which", "What", "The"].includes(m[1])) opts.push(m[1]);
+      if (m.index === 0) continue;
+      if (R.optNameSkip.has(m[1].toLowerCase())) continue;
+      if (!opts.some(o => o.toLowerCase() === m[1].toLowerCase())) opts.push(m[1]);
     }
     return opts;
   }
@@ -568,6 +581,33 @@
     return out;
   }
 
+  const VERB_IRREGULAR = {
+    show: ["shown"], give: ["given"], send: ["sent"],
+    write: ["wrote", "written"], make: ["made"], run: ["ran"],
+    keep: ["kept"], find: ["found"], take: ["took", "taken"]
+  };
+
+  function verbForms(v) {
+    const forms = new Set([v, v + "s", v + "es", v + "d", v + "ed", v + "ing"]);
+    if (v.endsWith("e")) forms.add(v.slice(0, -1) + "ing");
+    if (v.endsWith("y") && cpLen(v) > 2) {
+      forms.add(v.slice(0, -1) + "ied");
+      forms.add(v.slice(0, -1) + "ies");
+    } else if (v && !"aeiouwxy".includes(v[v.length - 1])) {
+      forms.add(v + v[v.length - 1] + "ed");
+      forms.add(v + v[v.length - 1] + "ing");
+    }
+    for (const irr of (VERB_IRREGULAR[v] || [])) forms.add(irr);
+    return forms;
+  }
+
+  function verbClaimed(ask, reply) {
+    const first = words(cpSlice(ask, 24));
+    if (!first.length || !R.askVerbs.has(first[0])) return false;
+    const forms = verbForms(first[0]);
+    return words(reply).some(w => forms.has(w));
+  }
+
   function covered(ask, reply) {
     const content = contentTokens(ask);
     if (!content.length) return true;
@@ -579,6 +619,7 @@
     if (hits / content.length >= 0.6) return true;
     if (hits && (R.patterns.VERIFY_RE.test(reply) ||
                  R.patterns.PENDING_RE.test(reply))) return true;
+    if (verbClaimed(ask, reply)) return true;
     return false;
   }
 
@@ -1209,9 +1250,14 @@
       return line;
     }
     if (state === "stated_next_step") {
-      if (decision.choice && decision.resolved_by_turn) {
-        const prior = priorOption(turns, decision.choice,
-                                  decision.resolved_by_turn);
+      const la = lastAssistant(turns);
+      const resolved = decision.resolved_by_turn;
+      // the choice renderer is for a resolution that is still the latest
+      // event; once the agent has spoken again (a stated next step), the
+      // turn belongs to that step, not to restating the pick.
+      if (decision.choice && resolved &&
+          (!la || resolved > la.index)) {
+        const prior = priorOption(turns, decision.choice, resolved);
         let msg = prior ? "Switch it to " + decision.choice + "."
                         : "Go with " + decision.choice + ".";
         const dirs = c0 ? ruleDirectives(c0, prior) : [];
@@ -1223,7 +1269,6 @@
         }
         return msg;
       }
-      const la = lastAssistant(turns);
       const pending = Boolean(la && R.patterns.PENDING_RE.test(la.text));
       if (la && lu && la.index > lu.index &&
           R.patterns.STEP_RE.test(la.text)) {

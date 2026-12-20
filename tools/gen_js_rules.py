@@ -55,6 +55,7 @@ REQUIRED_PATTERNS = (
     "_NEG_WORD_RE",
     "_ALWAYS_RE",
     "_CHOICE_DO_RE",
+    "_OPT_ALT_RE",
     "_OPT_SPLIT_RE",
     "_OPT_VERB_CUT_RE",
     "_OPT_QUAL_META_RE",
@@ -319,6 +320,7 @@ def extract_rules(mod) -> dict:
     weak_words = sorted(set(_string_list(_require(mod, "_WEAK"), "_WEAK")))
     opt_head_strip = sorted(set(_string_list(_require(mod, "_OPT_HEAD_STRIP"), "_OPT_HEAD_STRIP")))
     obj_dir_words = sorted(set(_string_list(_require(mod, "_OBJ_DIR_WORDS"), "_OBJ_DIR_WORDS")))
+    opt_name_skip = sorted(set(_string_list(_require(mod, "_OPT_NAME_SKIP"), "_OPT_NAME_SKIP")))
 
     return {
         "schema": 1,
@@ -336,6 +338,7 @@ def extract_rules(mod) -> dict:
         "weak_words": weak_words,
         "opt_head_strip": opt_head_strip,
         "obj_dir_words": obj_dir_words,
+        "opt_name_skip": opt_name_skip,
         "why_reasons": why_reasons,
         "alternatives": alternatives,
     }

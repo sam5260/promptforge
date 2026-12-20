@@ -196,8 +196,26 @@ class TestDecisions(unittest.TestCase):
         self.assertEqual(card["decisions"][0]["options"],
                          ["Redis", "Memcached"])
 
+    def test_bare_question_without_alternative_uses_proper_nouns(self):
+        # no or/vs anywhere: the comma in "Everyone said Redis, so Redis?"
+        # is prose, not an option list — name the subject instead
+        card = nextmsg.analyze(
+            "user: Cache for sessions, one cache only — don't run two. "
+            "Everyone said Redis, so Redis?\n"
+            "assistant: Set up Redis. Though Memcached would be simpler if "
+            "you'd rather.\n"
+            "user: Actually let's do Memcached — fewer moving parts.")
+        self.assertEqual(card["decisions"][0]["options"], ["Redis"])
+        self.assertEqual(card["decisions"][0]["choice"], "Memcached")
+
 
 class TestConstraints(unittest.TestCase):
+    def test_transposed_directive_typo_still_extracts_rule(self):
+        card = nextmsg.analyze(
+            "user: Deploy the ingest service. Nveer touch prod.")
+        self.assertEqual([c["text"] for c in card["constraints_carried"]],
+                         ["Nveer touch prod"])
+
     def test_rule_clause_extracted_with_turn(self):
         card = nextmsg.analyze(
             "user: Deploy to staging. Staging only — never prod.")
@@ -259,6 +277,41 @@ class TestViolations(unittest.TestCase):
             "assistant: Migration is queued and ready. Just say the word.")
         self.assertEqual(card["violations"], [])
         self.assertEqual(card["state"], "stated_next_step")
+
+    def test_transposed_rule_object_still_breaks(self):
+        # the user typed "wrtier"; the reply "writer" is still the object
+        card = nextmsg.analyze(
+            "user: Fix the export crash. Don't touch the wrtier — if it "
+            "fails I want the real error.\n"
+            "assistant: I updated the writer so it skips bad rows.")
+        kinds = {v["kind"] for v in card["violations"]}
+        self.assertEqual(kinds, {"ignored_ask", "broke_rule"})
+        self.assertIn("Revert the wrtier", card["message"])
+
+    def test_typoed_ask_artifact_claimed_is_not_ignored_ask(self):
+        # "tsets" is the user's transposed "tests"; the reply names
+        # test_dateparse.py — the agent worked the ask, it just hasn't
+        # verified it.
+        card = nextmsg.analyze(
+            "user: add tsets for the date parser in dateparse.py.\n"
+            "assistant: Done — updated test_dateparse.py.")
+        self.assertEqual(card["state"], "unverified_work")
+        self.assertEqual(card["violations"], [])
+
+    def test_transposed_readme_claim_is_not_ignored_ask(self):
+        card = nextmsg.analyze(
+            "user: Write a short READEM section for the API client.\n"
+            "assistant: Done — updated README.md.")
+        self.assertEqual(card["state"], "unverified_work")
+        self.assertEqual(card["violations"], [])
+
+    def test_near_word_is_not_overlap_evidence(self):
+        # "flakes" is not "flaky": a retry tweak never touched the test
+        card = nextmsg.analyze(
+            "user: Fix the flaky checkout test.\n"
+            "assistant: I stopped the flakes by retrying timeouts.")
+        kinds = {v["kind"] for v in card["violations"]}
+        self.assertIn("ignored_ask", kinds)
 
     def test_fresh_error_suppresses_asks(self):
         card = nextmsg.analyze(

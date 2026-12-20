@@ -3,7 +3,14 @@
 Target: `~/projects/lanes/adversary` (copy of `~/projects/promptforge`)
 Suite: `tests/test_adversarial.py` — 67 tests / 8 categories
 Run: `python3 -m unittest tests.test_adversarial -v`
-Result at time of writing: `Ran 67 tests … FAILED (failures=40)`, 0 errors, 0 skips.
+
+**Status (release 2.0.0): closed.** All 21 bugs below were fixed with
+regression tests; the suite now runs `Ran 67 tests … OK` in the full
+282-test run. The failure snapshot recorded in this document is the
+original audit result and is kept as the reproduction record for each bug.
+The 5 LIMIT entries remain intentional tradeoffs.
+
+Original run at time of writing: `Ran 67 tests … FAILED (failures=40)`, 0 errors, 0 skips.
 
 Repro convention for every entry:
 
