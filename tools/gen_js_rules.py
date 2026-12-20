@@ -394,23 +394,24 @@ def main(argv: list[str] | None = None) -> int:
 
     existing = None
     if out_path.exists():
-        existing = out_path.read_text(encoding="utf-8")
+        existing = out_path.read_bytes()
+    want = text.encode("utf-8")
 
     if args.check:
         if existing is None:
             print(f"[gen_js_rules] FAIL: {out_path} is missing; "
                   "run python3 tools/gen_js_rules.py", file=sys.stderr)
             return 1
-        if existing != text:
+        if existing != want:
             print(f"[gen_js_rules] FAIL: {out_path} is stale (nextmsg.py drifted); "
                   "run python3 tools/gen_js_rules.py", file=sys.stderr)
             return 1
         print(f"rules.json in sync  rules_hash={doc['rules_hash']}")
         return 0
 
-    if existing != text:
+    if existing != want:
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text, encoding="utf-8")
+        out_path.write_bytes(want)
     print(f"wrote {out_path}  rules_hash={doc['rules_hash']}")
     return 0
 
