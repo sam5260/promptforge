@@ -134,7 +134,8 @@ Fixtures live in `fixtures/` (git-ignored — real chats carry secrets;
 the run; fixtures are never tuned after a run starts. A failed run is a
 result, not an inconvenience.
 
-Latest private-fixture run: intent 10/10, constraints 10/10, invented 0,
+Latest recorded private-fixture run (fixtures are not shipped; local-only):
+intent 10/10, constraints 10/10, invented 0,
 violations 10/10 exact, `Continue.` scores 1/10. Message quality (report-only,
 ≤ 3 word edits vs what you actually sent): **10/10 sendable, 0 edit-misses**,
 beats `Continue.` 9, ties 1, worse 0. The extension's offline JS engine
@@ -143,10 +144,9 @@ message, violations, decisions, why, alternatives, mode, turn count,
 security alerts) via `node tests/parity/run.js` — that check needs the private
 fixtures; the public CI parity check is synthetic (see [Tests](#tests)).
 
-Test count: `make test` is the source of truth. At the time of writing the
-working tree runs **296 tests** (1 skipped: the stage/zip drift check, which
-runs only inside the release gate). Read the number from the runner, not from
-this line.
+Test count: `make test` is the source of truth — read the number from the
+runner, not from this file. Fixture-dependent tests skip when `fixtures/` is
+absent, and the stage/zip drift check runs only inside the release gate.
 
 ## How it reads a chat
 
