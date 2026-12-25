@@ -87,7 +87,7 @@ hijack startup, and prints an install hint when Python is missing.
 | [Roadmap](ROADMAP.md) | Current state, release gates, planned work, blocked items |
 | [Security](SECURITY.md) · [Privacy](PRIVACY.md) | Verified defenses and limits · data flow and network access |
 | [Changelog](CHANGELOG.md) · [Audits](docs/audits/BUGS.md) | Version history · archived bug and TODO audit records |
-| [Store listing](STORE_LISTING.md) · [Smoke test](store/SMOKE_TEST.md) | Chrome Web Store copy · live-browser checklist (not yet run) |
+| [Store listing](STORE_LISTING.md) · [Smoke test](store/SMOKE_TEST.md) | Chrome Web Store copy · live-browser checklist (partial run 2026-12-25: 2/7 hosts) |
 
 ## The job
 
@@ -359,7 +359,8 @@ the local bridge when no host permission is declared), requires icons, puts
 `manifest.json` at the zip root, and prints the sha256. Listing copy,
 permission justifications and data-use answers live in `STORE_LISTING.md`;
 the privacy policy is `PRIVACY.md`; the live-browser smoke checklist is
-`store/SMOKE_TEST.md` (not yet run — the build machine has no browser).
+`store/SMOKE_TEST.md` (2026-12-25 partial run: `chatgpt.com` and
+`gemini.google.com` pass; five hosts blocked at account login).
 
 ## Security
 
@@ -414,9 +415,11 @@ test.
 - **Live-browser smoke test** — load the store package in Chrome and Edge
   and run the 7-host checklist in [store/SMOKE_TEST.md](store/SMOKE_TEST.md)
   (chatgpt.com, claude.ai, gemini.google.com, chat.deepseek.com,
-  perplexity.ai, grok.com, copilot.microsoft.com). Not yet run; the build
-  machine has no browser. This blocks `v2.0.1` and any claim that the
-  extension works live on those hosts.
+  perplexity.ai, grok.com, copilot.microsoft.com). 2026-12-25 partial run:
+  `chatgpt.com` and `gemini.google.com` pass; five hosts are blocked at
+  account login; the non-chat manual-paste auto-open and the pre-existing-tab
+  `scripting.executeScript` fallback still need a real toolbar click. This
+  blocks `v2.0.1` and any claim that the extension works live on all hosts.
 - **Chrome Web Store submission** — upload `dist/promptforge-extension-2.0.0.zip`
   with `STORE_LISTING.md`, `PRIVACY.md`, icons and screenshots; depends on
   the smoke test.

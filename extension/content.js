@@ -22,7 +22,8 @@
     const clone = el.cloneNode(true);
     // Strip UI chrome AND hidden DOM elements (anti-Prompt-Injection defense against 0px/opacity:0/hidden spans)
     clone.querySelectorAll(
-      "button, svg, style, script, nav, .sr-only, [hidden], [aria-hidden='true'], " +
+      "button, svg, style, script, nav, .sr-only, .cdk-visually-hidden, [hidden], [aria-hidden='true'], " +
+      "[data-beacon-id='no_auth_login_upsell_banner'], [data-conversation-inline-beacon], [data-message-attribution], " +
       "[style*='display:none'], [style*='display: none'], [style*='visibility:hidden'], " +
       "[style*='opacity:0'], [style*='opacity: 0'], [style*='font-size:0'], [style*='font-size: 0']"
     ).forEach(n => n.remove());
@@ -31,15 +32,30 @@
     return raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "");
   }
 
+  function extractGeminiQueryText(node) {
+    // Gemini marks the visible query line aria-hidden and repeats it in a
+    // visually-hidden "You said ..." heading. Read the visible lines directly.
+    const lines = Array.from(node.querySelectorAll(".query-text-line"));
+    if (lines.length === 0) return cleanNodeText(node);
+    return lines
+      .map(line => (line.textContent || "").trim())
+      .filter(Boolean)
+      .join("\n")
+      .replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "");
+  }
+
   function scrapeTurns() {
     const platform = detectPlatform();
     const turns = [];
 
-    // Tier 1: ChatGPT / OpenAI data-message-author-role attributes
-    const roleNodes = document.querySelectorAll("[data-message-author-role]");
+    // Tier 1: ChatGPT / OpenAI role attributes (legacy data-message-author-role, current li[data-message-role])
+    const rawRoleNodes = Array.from(document.querySelectorAll("[data-message-author-role], li[data-message-role]"));
+    const roleNodes = rawRoleNodes.filter(
+      n => !rawRoleNodes.some(o => o !== n && o.contains(n)));
     if (roleNodes.length > 0) {
       roleNodes.forEach(node => {
-        const rawRole = (node.getAttribute("data-message-author-role") || "").toLowerCase();
+        const rawRole = (node.getAttribute("data-message-author-role") ||
+          node.getAttribute("data-message-role") || "").toLowerCase();
         if (rawRole !== "user" && rawRole !== "assistant") return;
         const text = cleanNodeText(node);
         if (text) turns.push({ role: rawRole, text });
@@ -69,7 +85,7 @@
         geminiNodes.forEach(node => {
           const tag = node.tagName.toLowerCase();
           const isUser = tag === "user-query" || node.classList.contains("user-query");
-          const text = cleanNodeText(node);
+          const text = isUser ? extractGeminiQueryText(node) : cleanNodeText(node);
           if (text) turns.push({ role: isUser ? "user" : "assistant", text });
         });
         if (turns.length > 0) return { platform, turns };

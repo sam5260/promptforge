@@ -1,2 +1,5 @@
 eval/* -text
 extension/rules.json text eol=lf
+extension/*.js text eol=lf
+extension/*.html text eol=lf
+extension/*.json text eol=lf

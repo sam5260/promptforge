@@ -180,4 +180,4 @@ python3 tools/gen_js_rules.py --check
 | "The extension agrees with Python" | `node tests/parity/run.js` with fixtures, or `test_parity_public.py` for synthetic transcripts |
 | "The engine behaves across conversation shapes" | `human_agent.runner` seed and `summary.json` from a retained run |
 | "The builder was compared across arms" | the frozen `eval/` protocol and a recorded run |
-| "The extension works live on the seven hosts" | the smoke test in [`store/SMOKE_TEST.md`](../store/SMOKE_TEST.md) — **not yet run**, see [`ROADMAP.md`](../ROADMAP.md) |
+| "The extension works live on the seven hosts" | the smoke test in [`store/SMOKE_TEST.md`](../store/SMOKE_TEST.md) — **partially run** (2026-12-25: 2/7 hosts pass, 5 login-blocked), see [`ROADMAP.md`](../ROADMAP.md) |

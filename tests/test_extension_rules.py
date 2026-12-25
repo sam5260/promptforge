@@ -213,6 +213,200 @@ console.log(card.state, card.rules_hash);
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("unresolved_error", proc.stdout)
 
+    def test_content_script_scrapes_live_chatgpt_and_gemini_dom(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        script = r"""
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const root = process.argv[1];
+const code = fs.readFileSync(path.join(root, "extension", "content.js"), "utf8");
+
+class El {
+  constructor(tag, attrs, kids, text) {
+    this.tag = tag;
+    this.attrs = Object.assign({}, attrs || {});
+    this.children = [];
+    this.text = text || "";
+    for (const k of (kids || [])) { k.parent = this; this.children.push(k); }
+  }
+  get tagName() { return this.tag.toUpperCase(); }
+  get className() { return this.attrs.class || ""; }
+  get classList() { return { contains: c => this.className.split(/\s+/).includes(c) }; }
+  getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n) ? this.attrs[n] : null; }
+  hasAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n); }
+  get textContent() { return this.text + this.children.map(c => c.textContent).join(""); }
+  cloneNode() {
+    const c = new El(this.tag, this.attrs, [], this.text);
+    for (const k of this.children) { const kc = k.cloneNode(); kc.parent = c; c.children.push(kc); }
+    return c;
+  }
+  remove() {
+    if (!this.parent) return;
+    const i = this.parent.children.indexOf(this);
+    if (i >= 0) this.parent.children.splice(i, 1);
+    this.parent = null;
+  }
+  contains(n) { let cur = n; while (cur) { if (cur === this) return true; cur = cur.parent; } return false; }
+  querySelectorAll(sel) { return queryAll(this, sel); }
+  querySelector(sel) { return queryAll(this, sel)[0] || null; }
+}
+Object.defineProperty(El.prototype, "innerText", { get() { return this.textContent; } });
+
+function parseCompound(sel) {
+  let rest = sel.trim();
+  const out = { tag: null, classes: [], attrs: [] };
+  const m = rest.match(/^[a-zA-Z][\w-]*/);
+  if (m) { out.tag = m[0].toUpperCase(); rest = rest.slice(m[0].length); }
+  while (rest.length) {
+    if (rest[0] === ".") {
+      const mm = rest.slice(1).match(/^[\w-]+/);
+      if (!mm) break;
+      out.classes.push(mm[0]);
+      rest = rest.slice(1 + mm[0].length);
+    } else if (rest[0] === "[") {
+      const end = rest.indexOf("]");
+      const inner = rest.slice(1, end);
+      let name, op = null, val = null;
+      const eq = inner.indexOf("=");
+      if (eq >= 0) {
+        name = inner.slice(0, eq).trim();
+        if (name.endsWith("*")) { op = "*="; name = name.slice(0, -1).trim(); }
+        else { op = "="; }
+        val = inner.slice(eq + 1).trim().replace(/^['"]|['"]$/g, "");
+      } else {
+        name = inner.trim();
+      }
+      out.attrs.push({ name, op, val });
+      rest = rest.slice(end + 1);
+    } else {
+      break;
+    }
+  }
+  return out;
+}
+
+function matches(el, p) {
+  if (p.tag && el.tagName !== p.tag) return false;
+  for (const c of p.classes) if (!el.className.split(/\s+/).includes(c)) return false;
+  for (const a of p.attrs) {
+    const has = Object.prototype.hasOwnProperty.call(el.attrs, a.name);
+    if (a.op === null) { if (!has) return false; continue; }
+    const v = String(el.attrs[a.name] === undefined ? "" : el.attrs[a.name]);
+    if (a.op === "=" && v !== a.val) return false;
+    if (a.op === "*=" && !v.includes(a.val)) return false;
+  }
+  return true;
+}
+
+function queryAll(rootEl, selector) {
+  const parsed = selector.split(",").map(parseCompound);
+  const out = [];
+  (function walk(n) {
+    for (const c of n.children) {
+      if (parsed.some(p => matches(c, p))) out.push(c);
+      walk(c);
+    }
+  })(rootEl);
+  return Array.from(new Set(out));
+}
+
+function scrape(host, tree) {
+  const docRoot = new El("body", {}, [tree]);
+  const document = {
+    querySelectorAll: s => queryAll(docRoot, s),
+    querySelector: s => queryAll(docRoot, s)[0] || null,
+  };
+  const listeners = [];
+  const chrome = { runtime: { onMessage: { addListener: fn => listeners.push(fn) } } };
+  const window = { getSelection: () => ({ toString: () => "" }) };
+  const ctx = vm.createContext({ window, document, location: { hostname: host }, chrome, console });
+  vm.runInContext(code, ctx);
+  if (listeners.length !== 1) throw new Error("content listener not registered");
+  let result = null;
+  listeners[0]({ type: "PF_SCRAPE_CHAT" }, {}, r => { result = r; });
+  return result;
+}
+
+// ChatGPT live DOM (Nov 2025+): ol > li[data-message-role], plus no-auth login upsell.
+const chatgpt = scrape("chatgpt.com", new El("main", {}, [
+  new El("ol", { role: "list", "aria-label": "Conversation" }, [
+    new El("li", { "data-message-role": "user" }, [
+      new El("h4", { "data-message-attribution": "" }, [], ""),
+      new El("div", {}, [], "Keep every explanation under three sentences."),
+    ]),
+    new El("li", { "data-message-role": "assistant" }, [
+      new El("h4", { "data-message-attribution": "" }, [], ""),
+      new El("div", {}, [], "Understood. I will keep every explanation under three sentences."),
+      new El("section", {
+        "data-conversation-inline-beacon": "",
+        "data-beacon-id": "no_auth_login_upsell_banner",
+      }, [], "Log in for a more personalized ChatGPT experience."),
+    ]),
+    new El("li", { "data-message-role": "user" }, [
+      new El("div", {}, [], "Explain machine learning."),
+    ]),
+    new El("li", { "data-message-role": "assistant" }, [
+      new El("div", {}, [], "Machine learning trains models on data to make predictions."),
+    ]),
+  ]),
+]));
+if (!chatgpt || chatgpt.turns.length !== 4) throw new Error("chatgpt turns: " + JSON.stringify(chatgpt));
+if (chatgpt.turns.map(t => t.role).join(",") !== "user,assistant,user,assistant") throw new Error("chatgpt roles");
+if (chatgpt.turns[0].text !== "Keep every explanation under three sentences.") throw new Error("chatgpt user text: " + chatgpt.turns[0].text);
+if (/Log in for a more personalized/.test(chatgpt.turns[1].text)) throw new Error("chatgpt assistant leaked upsell: " + chatgpt.turns[1].text);
+
+// Legacy ChatGPT DOM (data-message-author-role) must keep working.
+const chatgptLegacy = scrape("chatgpt.com", new El("main", {}, [
+  new El("div", { "data-message-author-role": "user" }, [], "Legacy question"),
+  new El("div", { "data-message-author-role": "assistant" }, [], "Legacy answer"),
+]));
+if (!chatgptLegacy || chatgptLegacy.turns.length !== 2) throw new Error("legacy chatgpt: " + JSON.stringify(chatgptLegacy));
+
+// Gemini live DOM: visible query line is aria-hidden while the heading is cdk-visually-hidden.
+const gemini = scrape("gemini.google.com", new El("main", {}, [
+  new El("user-query", {}, [
+    new El("span", { class: "user-query-container" }, [
+      new El("div", { class: "query-content" }, [
+        new El("h5", { class: "cdk-visually-hidden screen-reader-user-query-label" }, [], "You said Keep every explanation under three sentences."),
+        new El("p", { class: "query-text-line", "aria-hidden": "true" }, [
+          new El("span", {}, [], "Keep every explanation under three sentences."),
+        ]),
+      ]),
+    ]),
+  ]),
+  new El("model-response", {}, [
+    new El("h6", { class: "cdk-visually-hidden screen-reader-model-response-label" }, [], "Gemini said"),
+    new El("div", { class: "response-content" }, [], "Got it. Every explanation will stay under three sentences."),
+  ]),
+  new El("user-query", {}, [
+    new El("div", { class: "query-content" }, [
+      new El("h5", { class: "cdk-visually-hidden screen-reader-user-query-label" }, [], "You said Explain machine learning."),
+      new El("p", { class: "query-text-line", "aria-hidden": "true" }, [
+        new El("span", {}, [], "Explain machine learning."),
+      ]),
+    ]),
+  ]),
+  new El("model-response", {}, [
+    new El("h6", { class: "cdk-visually-hidden screen-reader-model-response-label" }, [], "Gemini said"),
+    new El("div", { class: "response-content" }, [], "Machine learning lets computers learn patterns from data."),
+  ]),
+]));
+if (!gemini || gemini.turns.length !== 4) throw new Error("gemini turns: " + JSON.stringify(gemini));
+if (gemini.turns.map(t => t.role).join(",") !== "user,assistant,user,assistant") throw new Error("gemini roles");
+if (gemini.turns[0].text !== "Keep every explanation under three sentences.") throw new Error("gemini user text: " + JSON.stringify(gemini.turns[0].text));
+if (gemini.turns[2].text !== "Explain machine learning.") throw new Error("gemini user2 text: " + JSON.stringify(gemini.turns[2].text));
+if (/You said|Gemini said/.test(gemini.turns.map(t => t.text).join(" "))) throw new Error("gemini leaked screen-reader labels: " + JSON.stringify(gemini.turns));
+console.log("content-script scrape ok", chatgpt.turns.length, chatgptLegacy.turns.length, gemini.turns.length);
+"""
+        proc = subprocess.run(
+            [node, "-e", script, str(ROOT)], cwd=str(ROOT),
+            capture_output=True, text=True, encoding="utf-8", timeout=60)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("content-script scrape ok 4 2 4", proc.stdout)
+
     def test_manifest_valid_mv3_local_only_no_permission_widening(self):
         manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["manifest_version"], 3)

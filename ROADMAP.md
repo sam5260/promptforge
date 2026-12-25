@@ -92,9 +92,13 @@ Load the store package in Chrome and Edge, run the checklist in
 [`store/SMOKE_TEST.md`](store/SMOKE_TEST.md) on each of the seven chat hosts
 (chatgpt.com, claude.ai, gemini.google.com, chat.deepseek.com, perplexity.ai,
 grok.com, copilot.microsoft.com), and record turn counts, prompt text and
-inject results. The build machine has no Chrome or Edge, so this has not been
-run. It blocks the `v2.0.1` tag and any claim that the extension works live on
-those hosts.
+inject results. 2026-12-25 partial run: `chatgpt.com` and `gemini.google.com`
+pass (4 turns, prompt, all popup checks, inject, console clean); `claude.ai`,
+`chat.deepseek.com`, `perplexity.ai`, `grok.com` and `copilot.microsoft.com`
+are blocked at account login. The manual-paste non-chat auto-open and the
+pre-existing-tab `scripting.executeScript` fallback still need a real toolbar
+click (`activeTab`). It blocks the `v2.0.1` tag and any claim that the
+extension works live on all seven hosts.
 
 ### Chrome Web Store submission
 
