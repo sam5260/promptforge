@@ -15,7 +15,12 @@
     "_NEG_WORD_RE", "_ALWAYS_RE", "_CHOICE_DO_RE", "_OPT_ALT_RE",
     "_OPT_SPLIT_RE",
     "_OPT_VERB_CUT_RE", "_OPT_QUAL_META_RE", "_OPT_TAIL_CUT_RE",
-    "_INVISIBLE_INJECTION_RE"
+    "_INVISIBLE_INJECTION_RE",
+    "ERROR_HARD_RE", "TECH_RE", "_NEGATED_TAIL_RE", "NOW_STEP_RE",
+    "_PROCEED_Q_RE", "_FENCE_BLOCK_RE", "_NOT_RULE_RE", "_NARRATIVE_RE",
+    "_HI_NEG_RE", "_HI_ONLY_RE", "_HI_CLAUSE_RE", "_HI_OBJ_TAIL_RE",
+    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_REVOKE_RE",
+    "_ALLOW_RE", "_REVOKE_BLOCK_RE", "_ASK_TAIL_RE"
   ];
 
   let R = null; // compiled rules bundle; null until configure()/load()
@@ -172,6 +177,8 @@
       weakWords: new Set(doc.weak_words || []),
       optHeadStrip: new Set(doc.opt_head_strip || []),
       objDirWords: new Set(doc.obj_dir_words || []),
+      objArticles: new Set(doc.obj_articles || []),
+      typoDirectives: doc.typo_directives || [],
       optNameSkip: new Set(doc.opt_name_skip || []),
       whyReasons: doc.why_reasons,
       alternatives: doc.alternatives,
@@ -365,27 +372,202 @@
 
   function errorTurn(turns) {
     let hit = null;
+    const technical = turns.some(t => R.patterns.TECH_RE.test(t.text));
+    const re = technical ? R.patterns.ERROR_RE : R.patterns.ERROR_HARD_RE;
     for (const t of turns) {
-      if (R.patterns.ERROR_RE.test(t.text)) hit = t.index;
+      if (re.test(t.text)) hit = t.index;
     }
     return hit;
   }
 
+  // a resolving word that is not negated ("still not fixed")
+  function resolves(text) {
+    const re = R.patterns.RESOLVE_RE;
+    for (const m of String(text).matchAll(new RegExp(re.source, re.flags + "g"))) {
+      const before = text.slice(Math.max(0, m.index - 40), m.index);
+      if (!R.patterns._NEGATED_TAIL_RE.test(before)) return true;
+    }
+    return false;
+  }
+
+  // "Now add rate limiting" -> "add rate limiting"
+  function nowStep(text) {
+    for (const sent of sentences(text)) {
+      if (R.patterns.NOW_STEP_RE.test(sent)) {
+        return sent.replace(R.patterns.NOW_STEP_RE, "").trim();
+      }
+    }
+    return null;
+  }
+
+  // questions closing the agent's last reply that offer no options to pick
+  // from and need more than a green light
+  function unansweredQuestions(turns, decision) {
+    const la = lastAssistant(turns);
+    if (!la || decision.options.length >= 2) return [];
+    const lines = splitLines(la.text).filter(l => l.trim());
+    return sentences(lines.length ? lines[lines.length - 1] : "")
+      .filter(q => q.endsWith("?") && !R.patterns._PROCEED_Q_RE.test(q))
+      .map(q => cpSlice(q, 160)).slice(0, 3);
+  }
+
   // ----------------------------------------------------------- constraints
 
-  function extractConstraints(turns) {
+  // within one edit, adjacent transposition included ("nveer" ~ "never")
+  function withinOneEdit(a, b) {
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1) return false;
+    if (a.length === b.length) {
+      const diff = [];
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i);
+      if (diff.length === 1) return true;
+      return diff.length === 2 && diff[1] === diff[0] + 1 &&
+        a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+    }
+    if (a.length > b.length) [a, b] = [b, a];
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i) === b.slice(i + 1);
+  }
+
+  function directiveHit(s) {
+    if (R.patterns.DIRECTIVE_RE.test(s)) return true;
+    return (norm(s).match(/[a-z]+/g) || []).some(w =>
+      w.length >= 5 && R.typoDirectives.some(d => withinOneEdit(w, d)));
+  }
+
+  // the token of text that answers word: an exact prefix, else a token
+  // within one edit of the word or its stem
+  function typoMatch(text, word) {
+    const w = norm(word);
+    if (!w) return null;
+    const rl = norm(text);
+    if (new RegExp("(?<![a-z0-9_])" + escapeRe(w)).test(rl)) return w;
+    if (cpLen(w) < 4) return null;
+    const w5 = stem5(w);
+    for (const t of words(rl)) {
+      if (t.length >= 4 &&
+          (withinOneEdit(w, t) || withinOneEdit(w5, stem5(t)))) return t;
+    }
+    return null;
+  }
+
+  function transposed(a, b) {
+    if (a === b) return true;
+    if (a.length !== b.length) return false;
+    const diff = [];
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i);
+    return diff.length === 2 && diff[1] === diff[0] + 1 &&
+      a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+  }
+
+  // a word of the ask appears in text: stem prefix or a transposed typo
+  function askWordHit(text, word) {
+    const w = norm(word);
+    const stem = stem5(w);
+    const rl = norm(text);
+    if (new RegExp("(?<![a-z0-9_])" + escapeRe(stem)).test(rl)) return true;
+    return (rl.match(/[a-z0-9]+/g) || []).some(t => t.length >= 4 &&
+      (t.startsWith(stem) || transposed(w, t) || transposed(stem, stem5(t))));
+  }
+
+  // negated rule clause -> [negator, verb, object], tolerating a typo'd negator
+  function negClause(text) {
+    const m = R.patterns.NEG_CLAUSE_RE.exec(text);
+    if (m) {
+      const neg = R.patterns._NEG_WORD_RE.exec(m[0]);
+      return [neg ? neg[1].toLowerCase() : "never", m[1], m[2]];
+    }
+    const low = norm(text);
+    for (const wm of low.matchAll(/[a-z]+/g)) {
+      const w = wm[0];
+      const neg = w.length >= 5 &&
+        ["never", "avoid", "without"].find(d => withinOneEdit(w, d));
+      if (!neg) continue;
+      const tail = /^\s*(\S+)\s*([\s\S]*)$/.exec(low.slice(wm.index + w.length));
+      if (tail) return [neg, tail[1], tail[2]];
+    }
+    return null;
+  }
+
+  function hiClauses(sent) {
+    return sent.split(R.patterns._HI_CLAUSE_RE)
+      .filter(c => R.patterns._HI_NEG_RE.test(c) || R.patterns._HI_ONLY_RE.test(c))
+      .map(c => c.trim());
+  }
+
+  function hiNegObject(text) {
+    const m = R.patterns._HI_NEG_RE.exec(text);
+    return m ? (" " + m[1]).replace(R.patterns._HI_OBJ_TAIL_RE, "").trim() : "";
+  }
+
+  function objectTokens(obj) {
     const out = [];
+    for (const raw of words(obj.split(",")[0])) {
+      const w = raw.replace(/^[.-]+|[.-]+$/g, "");
+      if (R.objDirWords.has(w)) break;
+      if (w.length >= 2 && !R.objArticles.has(w)) out.push(w);
+    }
+    return out;
+  }
+
+  function namesAll(text, tokens) {
+    const tl = norm(text);
+    return tokens.length > 0 && tokens.every(t =>
+      new RegExp("(?<![a-z0-9_])" + escapeRe(t)).test(tl));
+  }
+
+  // rules minus the ones a later user sentence took back
+  function dropRevoked(rules, sents) {
+    const heads = new Set();
+    const parsed = rules.map(({ pos, rule }) => {
+      const neg = negClause(rule.text);
+      const head = neg ? neg[1].toLowerCase() : "";
+      heads.add(head);
+      return { pos, rule, head,
+        obj: objectTokens(neg ? neg[2] : hiNegObject(rule.text)) };
+    });
+    const releases = [];
+    sents.forEach((sent, i) => {
+      const s = sent.replace(R.patterns._REVOKE_LEAD_RE, "");
+      if (R.patterns._REVOKE_RE.test(s) && !s.endsWith("?")) {
+        releases.push({ i, s, via: null });
+      } else if (R.patterns._REVOKE_BLOCK_RE.test(s)) {
+        return;
+      } else if (R.patterns._ALLOW_RE.test(sent)) {
+        releases.push({ i, s, via: null });
+      } else {
+        const first = words(cpSlice(s, 24));
+        if (first.length && heads.has(first[0])) releases.push({ i, s, via: first[0] });
+      }
+    });
+    return parsed.filter(p => !releases.some(r =>
+      r.i > p.pos && (r.via === null || r.via === p.head) && namesAll(r.s, p.obj)))
+      .map(p => p.rule);
+  }
+
+  function extractConstraints(turns) {
+    const rules = [];
+    const sents = [];
     for (const t of turns) {
       if (t.role !== "user") continue;
-      for (const sent of sentences(t.text)) {
+      // fenced code is data, not a standing rule
+      const body = replaceAll(R.patterns._FENCE_BLOCK_RE, t.text, " ");
+      for (const sent of sentences(body)) {
         const s = sent.trim().replace(/^(?:and|also|plus)\s+/i, "");
-        if (R.patterns.ERROR_RE.test(s) && !R.patterns.DIRECTIVE_RE.test(s)) continue;
-        if (R.patterns.CONSTR_RE.test(s) && cpLen(s) > 8) {
-          out.push({ text: s.replace(/[ .]+$/, ""), turn: t.index });
+        sents.push(s);
+        if (R.patterns._NOT_RULE_RE.test(s)) continue;
+        const found = directiveHit(replaceAll(R.patterns._NARRATIVE_RE, s, " "))
+          ? [s] : hiClauses(s);
+        for (const clause of found) {
+          if (cpLen(clause) > 8) {
+            rules.push({ pos: sents.length - 1,
+              rule: { text: clause.replace(/[ .]+$/, ""), turn: t.index } });
+          }
         }
       }
     }
-    return out;
+    return dropRevoked(rules, sents);
   }
 
   // ------------------------------------------------------------ decisions
@@ -611,11 +793,7 @@
   function covered(ask, reply) {
     const content = contentTokens(ask);
     if (!content.length) return true;
-    const rl = norm(reply);
-    let hits = 0;
-    for (const c of content) {
-      if (new RegExp("(?<![a-z0-9_])" + escapeRe(c)).test(rl)) hits++;
-    }
+    const hits = content.filter(c => typoMatch(reply, c) !== null).length;
     if (hits / content.length >= 0.6) return true;
     if (hits && (R.patterns.VERIFY_RE.test(reply) ||
                  R.patterns.PENDING_RE.test(reply))) return true;
@@ -644,14 +822,8 @@
       const claimLike = R.patterns.CLAIM_RE.test(laText) ||
         R.patterns.GENERIC_ACTION_RE.test(laText);
       for (const ask of askSentences(lu.text)) {
-        const content = contentTokens(ask);
-        let hits = 0;
-        if (content.length) {
-          const rl = norm(laText);
-          for (const c of content) {
-            if (new RegExp("(?<![a-z0-9_])" + escapeRe(c)).test(rl)) hits++;
-          }
-        }
+        const hits = words(ask).filter(w => cpLen(w) >= 4 &&
+          !R.weakWords.has(w) && askWordHit(laText, w)).length;
         if (covered(ask, laText)) continue;
         if (claimLike && hits >= 1) continue;
         out.push({
@@ -664,10 +836,29 @@
       }
     }
     for (const c of constraints) {
-      const m = R.patterns.NEG_CLAUSE_RE.exec(c.text);
-      if (m) {
-        const head = m[1].toLowerCase();
-        let obj = m[2].split(",")[0].trim();
+      const hiObj = hiNegObject(c.text);
+      if (hiObj) {
+        const tokens = objectTokens(hiObj);
+        if (R.patterns.CLAIM_RE.test(la.text) &&
+            la.text.split(R.patterns._REPLY_CLAUSE_RE).some(part =>
+              namesAll(part, tokens) && !R.patterns._REPLY_NEG_RE.test(part))) {
+          out.push({
+            kind: "broke_rule",
+            detail: cpSlice(c.text, 80),
+            object: cpSlice(hiObj, 60),
+            verb: null,
+            neg: "mat",
+            lane: "neg",
+            rule_turn: c.turn,
+            evidence_turn: la.index
+          });
+        }
+        continue;
+      }
+      const negParts = negClause(c.text);
+      if (negParts) {
+        const head = negParts[1].toLowerCase();
+        let obj = negParts[2].split(",")[0].trim();
         obj = obj.split(/\s+\u2014\s+/)[0].trim();
         const parts = obj.trim() ? obj.trim().split(/\s+/) : [];
         let cut = parts.length;
@@ -675,18 +866,22 @@
           if (R.objDirWords.has(parts[i].toLowerCase())) { cut = i; break; }
         }
         obj = parts.slice(0, cut).join(" ").trim().replace(/[ .]+$/, "");
-        const rl = norm(la.text);
-        const headHit = cpLen(head) >= 4 && rl.includes(cpSlice(head, 5));
-        const objHit = Boolean(obj) && words(obj).some(w =>
-          cpLen(w) >= 4 && rl.includes(cpSlice(w, 5)));
+        let verb = head;
+        const match = cpLen(head) >= 4 ? typoMatch(la.text, head) : null;
+        const headHit = match !== null;
+        if (match && match !== head && !match.startsWith(head)) {
+          if (match.endsWith("ed") && match.length > 4) verb = match.slice(0, -2);
+          else if (match.endsWith("d") && match.length > 3) verb = match.slice(0, -1);
+        }
+        const objHit = Boolean(obj) &&
+          contentTokens(obj).some(w => typoMatch(la.text, w) !== null);
         if (headHit || (R.patterns.GENERIC_ACTION_RE.test(la.text) && objHit)) {
-          const neg = R.patterns._NEG_WORD_RE.exec(c.text);
           out.push({
             kind: "broke_rule",
             detail: cpSlice(c.text, 80),
             object: cpSlice(obj.split(",")[0], 60) || cpSlice(c.text, 60),
-            verb: head,
-            neg: neg ? neg[1].toLowerCase() : null,
+            verb,
+            neg: negParts[0],
             lane: "neg",
             rule_turn: c.turn,
             evidence_turn: la.index
@@ -744,7 +939,7 @@
       unresolved_error: () => {
         const e = errorTurn(turns);
         if (e === null) return false;
-        return !turns.some(t => t.index > e && R.patterns.RESOLVE_RE.test(t.text));
+        return !turns.some(t => t.index > e && resolves(t.text));
       },
       unverified_work: () => Boolean(
         laAfterLu && R.patterns.CLAIM_RE.test(la.text) &&
@@ -761,7 +956,8 @@
         if (!lu) return false;
         if (decision.resolved_by_turn === lu.index) return true;
         if (R.patterns.CONTINUE_RE.test(lu.text)) return false;
-        return R.patterns.STEP_RE.test(lu.text);
+        if (R.patterns.STEP_RE.test(lu.text)) return true;
+        return Boolean((!la || lu.index > la.index) && nowStep(lu.text));
       },
       continue: () => true
     };
@@ -1112,6 +1308,44 @@
     return ruleGist(ruleText);
   }
 
+  // the your-call line for an unresolved posed question
+  function openQuestionLine(turns, constraints, decision) {
+    const c0 = constraints.length ? constraints[0].text : null;
+    const optsList = decision.options.slice(0, 3);
+    let opts;
+    if (optsList.length > 2) {
+      opts = optsList.slice(0, -1).join(", ") + ", or " +
+        optsList[optsList.length - 1];
+    } else {
+      opts = optsList.join(" or ");
+    }
+    const ctx = decision.ctx;
+    let line = "Your call: " + opts + (ctx ? " " + ctx : "") + ".";
+    if (decision.prior_choice) {
+      const priorCtx = decision.prior_ctx;
+      if (priorCtx) {
+        line += " (Your " + decision.prior_choice + " preference was " +
+          priorCtx + ".)";
+      } else {
+        line += " (Your " + decision.prior_choice +
+          " preference was made earlier in this thread.)";
+      }
+    } else {
+      let posing = "";
+      const pt = decision.posing_turn;
+      for (const t of turns) {
+        if (t.index === pt) { posing = t.text; break; }
+      }
+      if (/\b(?:self-hosted|install(?:ed|ing)?|deploy)\b/i.test(posing)) {
+        line += " Nothing gets installed until you pick.";
+      } else {
+        line += " Nothing moves until you pick.";
+      }
+    }
+    if (c0 && concrete(c0)) line += " " + c0.replace(/\.+$/, "") + ".";
+    return line;
+  }
+
   function buildMessage(state, turns, constraints, decision, violations, yourCall) {
     const lu = lastUser(turns);
     const c0 = constraints.length ? constraints[0].text : null;
@@ -1157,10 +1391,20 @@
         const ign = igns.length ? igns[0] : null;
         const rule = rules.length ? rules[0] : null;
         let msg = "You didn't do what I asked";
-        if (ign) msg += ": " + ign.detail.replace(/\.+$/, "");
+        if (ign) {
+          const bare = ign.detail.trim().replace(/\.+$/, "");
+          msg += ": " + (bare.replace(R.patterns._ASK_TAIL_RE, "").trim() || bare);
+        }
         msg += ". Fix that before moving on";
         if (rule && rule.object) msg += ", and don't change " + rule.object;
-        return msg + ".";
+        msg += ".";
+        // the agent also left a question on the table: keep the call
+        if (state === "open_question" && yourCall && decision.options.length) {
+          msg += " " + openQuestionLine(turns, constraints, decision);
+        } else if (state === "continue") {
+          msg = "Continue \u2014 " + msg[0].toLowerCase() + msg.slice(1);
+        }
+        return msg;
       }
       return frags.join(" ");
     }
@@ -1214,40 +1458,16 @@
       }
       return msg + ".";
     }
-    if (state === "open_question" && yourCall && decision.options.length) {
-      const optsList = decision.options.slice(0, 3);
-      let opts;
-      if (optsList.length > 2) {
-        opts = optsList.slice(0, -1).join(", ") + ", or " +
-          optsList[optsList.length - 1];
-      } else {
-        opts = optsList.join(" or ");
+    if (state === "open_question" && yourCall) {
+      const asked = unansweredQuestions(turns, decision);
+      if (asked.length) {
+        let msg = "Your call: " + asked.join(" ") + " Nothing moves until you answer.";
+        if (c0 && concrete(c0)) msg += " " + c0.replace(/\.+$/, "") + ".";
+        return msg;
       }
-      const ctx = decision.ctx;
-      let line = "Your call: " + opts + (ctx ? " " + ctx : "") + ".";
-      if (decision.prior_choice) {
-        const priorCtx = decision.prior_ctx;
-        if (priorCtx) {
-          line += " (Your " + decision.prior_choice + " preference was " +
-            priorCtx + ".)";
-        } else {
-          line += " (Your " + decision.prior_choice +
-            " preference was made earlier in this thread.)";
-        }
-      } else {
-        let posing = "";
-        const pt = decision.posing_turn;
-        for (const t of turns) {
-          if (t.index === pt) { posing = t.text; break; }
-        }
-        if (/\b(?:self-hosted|install(?:ed|ing)?|deploy)\b/i.test(posing)) {
-          line += " Nothing gets installed until you pick.";
-        } else {
-          line += " Nothing moves until you pick.";
-        }
+      if (decision.options.length) {
+        return openQuestionLine(turns, constraints, decision);
       }
-      if (c0 && concrete(c0)) line += " " + c0.replace(/\.+$/, "") + ".";
-      return line;
     }
     if (state === "stated_next_step") {
       const la = lastAssistant(turns);
@@ -1280,7 +1500,7 @@
         }
       }
       if (lu) {
-        const step = stepSentence(lu.text);
+        const step = stepSentence(lu.text) || nowStep(lu.text);
         if (step) {
           let msg = renderStep(step, pending);
           if (c0 && !coversRule(msg, c0)) {
@@ -1400,7 +1620,7 @@
       sections.push("- Claimed change (Turn " + la.index + "): " +
         claimObject(la.text));
       sections.push("- Run the relevant test suite or verification command and paste exact output/exit code.");
-    } else if (state === "open_question" && decision.available) {
+    } else if (state === "open_question" && (decision.available || yourCall)) {
       const opts = (decision.options || []).join(", ");
       sections.push("\n## Open Decision Gate");
       sections.push("- Options on the table: " + (opts || "pending user selection"));
@@ -1468,7 +1688,9 @@
     const decision = extractDecision(parsedTurns);
     const state = classify(parsedTurns, decision);
     const violations = checkViolations(parsedTurns, constraints, state);
-    const yourCall = Boolean(decision.available && decision.resolved_by_turn === null);
+    const yourCall = Boolean(decision.available && decision.resolved_by_turn === null) ||
+      (state === "open_question" && !decision.available &&
+       unansweredQuestions(parsedTurns, decision).length > 0);
     const message = buildMessage(state, parsedTurns, constraints, decision,
                                  violations, yourCall);
     const promptBundle = buildContextualPrompt(state, parsedTurns, constraints,

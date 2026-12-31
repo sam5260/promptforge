@@ -59,6 +59,17 @@
   ],
   "generator": "tools/gen_js_rules.py",
   "hash_alg": "sha256",
+  "obj_articles": [
+    "a",
+    "all",
+    "an",
+    "any",
+    "my",
+    "our",
+    "that",
+    "the",
+    "this"
+  ],
   "obj_dir_words": [
     "after",
     "and",
@@ -202,7 +213,7 @@
     },
     "CLAIM_RE": {
       "flags": "i",
-      "source": "\\b(?:added|updated|changed|fixed|implemented|created|wrote|refactored|migrated|renamed|set up|pushed|applied|integrated|tidied|moved|rewrote|completed|done)\\b"
+      "source": "\\b(?:added|updated|changed|fixed|implemented|created|wrote|refactored|migrated|renamed|set up|pushed|applied|integrated|tidied|moved|rewrote|completed|done)\\b|\\b(?:add|update|change|fix|create|delete|remove|rename|move|implement)\\s+(?:kar\\s+)?(?:diya|diye|di|kiya|kiye|liya)\\b|\\b(?:bana|badal|hata|jod)\\s+(?:diya|diye|di)\\b"
     },
     "CONSTR_RE": {
       "flags": "i",
@@ -216,9 +227,13 @@
       "flags": "i",
       "source": "\\b(?:don['’]?t|do not|never|must not|without|only|keep|make sure|avoid|always)\\b"
     },
+    "ERROR_HARD_RE": {
+      "flags": "i",
+      "source": "Traceback \\(most recent call last\\)|ModuleNotFoundError|ImportError|SyntaxError|NameError|KeyError|ValueError|TypeError|RuntimeError|AssertionError|IndexError|AttributeError|\\berror:\\s|\\bfailed:|\\bstill failing\\b|\\bbroke again\\b|\\bdoesn'?t work\\b|\\bnot working\\b|\\b(?:it|this|that)\\s+(?:still\\s+|just\\s+|always\\s+|now\\s+)?(?:fails|crashes|crashed)\\b|\\bkeeps (?:failing|crashing)\\b|\\bchal nahi rah\\w+|\\bnahi chal rah\\w+|\\bkaam nahi kar rah\\w+|\\berror aa rah\\w+"
+    },
     "ERROR_RE": {
       "flags": "i",
-      "source": "Traceback \\(most recent call last\\)|ModuleNotFoundError|ImportError|SyntaxError|NameError|KeyError|ValueError|TypeError|RuntimeError|AssertionError|IndexError|AttributeError|\\berror:\\s|\\bfailed:|\\bfailing\\b|\\bfailure\\b|\\bfails?\\b|\\bcrash(?:ed|es|ing)?\\b|\\bstill failing\\b|\\bbroke again\\b|\\bflaky\\b|\\bdoesn'?t work\\b|\\bnot working\\b"
+      "source": "Traceback \\(most recent call last\\)|ModuleNotFoundError|ImportError|SyntaxError|NameError|KeyError|ValueError|TypeError|RuntimeError|AssertionError|IndexError|AttributeError|\\berror:\\s|\\bfailed:|\\bfailing\\b|\\bfailure\\b|\\bfails?\\b|\\bcrash(?:ed|es|ing)?\\b|\\bstill failing\\b|\\bbroke again\\b|\\bflaky\\b|\\bdoesn'?t work\\b|\\bnot working\\b|\\bchal nahi rah\\w+|\\bnahi chal rah\\w+|\\bkaam nahi kar rah\\w+|\\berror aa rah\\w+"
     },
     "GENERIC_ACTION_RE": {
       "flags": "i",
@@ -228,13 +243,17 @@
       "flags": "i",
       "source": "(?:don['’]?t|do not|never|must not|without|avoid)\\s+(?:also\\s+)?(\\w+)\\s*(.*)"
     },
+    "NOW_STEP_RE": {
+      "flags": "i",
+      "source": "^(?:(?:ok|okay|great|so)[,.]?\\s+)?now[,]?\\s+(?=(?:run|fix|add|check|test|verify|show|give|send|update|write|migrate|remove|rename|review|deploy|restart|delete|create|install|wire|audit|build|implement|refactor|make|move|change|set)\\b)"
+    },
     "PENDING_RE": {
       "flags": "i",
       "source": "\\bqueued\\b|\\bready\\b|\\bwaiting\\b|\\bsay the word\\b|\\bwhen you(?:'re| are) ready\\b|\\bon your go\\b|\\bstandby\\b"
     },
     "RESOLVE_RE": {
       "flags": "i",
-      "source": "\\bworks? now\\b|\\bis working\\b|\\bfixed\\b|\\bpassing\\b|\\bgreen\\b|\\bresolved\\b|\\bconfirmed\\b|\\bno longer (?:failing|broken)|\\b(?:all\\s+)?(?:checks?|tests?) pass"
+      "source": "\\bworks? now\\b|\\bis working\\b|\\bfixed\\b|\\bpassing\\b|\\bgreen\\b|\\bresolved\\b|\\bconfirmed\\b|\\bno longer (?:failing|broken)|\\b(?:all\\s+)?(?:checks?|tests?) pass|\\bdid the trick\\b|\\bthat (?:did it|worked)\\b|\\bsolved\\b|\\b(?:problem|issue|error|bug)(?:['’]s| is) gone\\b|\\bchal gaya\\b|\\bsahi chal raha\\b|\\b(?:theek|thik|sahi|fix|solve) ho gaya\\b"
     },
     "ROLE_HEADING_RE": {
       "flags": "i",
@@ -248,13 +267,25 @@
       "flags": "i",
       "source": "\\bnext\\s*:|\\bnext\\s*[,:]?\\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\\b|\\bthen\\b|\\bafter that\\b|\\bstep\\s*\\d+\\b|\\blet'?s\\s+(?:do|go with|use|run|start|move|switch)\\b|\\border of operations\\b"
     },
+    "TECH_RE": {
+      "flags": "i",
+      "source": "```|`[^`\\n]+`|\\w\\(\\)|(?:^|\\s)/[a-z][\\w-]*|\\b[\\w-]+\\.(?:py|js|jsx|ts|tsx|json|ya?ml|env|md|go|rs|java|sql|db|csv|txt|toml|ini|sh|html|css|log)\\b|\\b(?:tests?|builds?|code|scripts?|servers?|api|endpoints?|deploy\\w*|compil\\w+|functions?|apps?|bugs?|databases?|db|query|queries|module|modules|import|install\\w*|login|upload\\w*|download\\w*|csv|json|click\\w*|button|browser|website|software|program|command|terminal|config|parser|loader|service|migration|pipeline|ci|repo|commit|branch|merge|package|docker|cache|timeout|request|response|exception|stack|logs?|debug\\w*|patch\\w*|refactor\\w*|python|javascript|checkout|worker|job|jobs|run|runs|running)\\b"
+    },
     "VERIFY_RE": {
       "flags": "i",
       "source": "\\btests? pass(?:ing|ed)?\\b|\\bpassing\\b|\\bgreen\\b|\\bverified\\b|\\bconfirmed\\b|\\bchecked\\b|\\bworks? now\\b|\\bno errors\\b|\\bruns clean\\b|\\bvalid(?:ated)?\\b"
     },
+    "_ALLOW_RE": {
+      "flags": "i",
+      "source": "\\b(?:is|are)\\s+(?:now\\s+|totally\\s+|actually\\s+)?(?:fine|ok|okay|allowed|permitted)\\b|\\byou\\s+(?:can|may)\\s+(?:now\\s+|also\\s+)?(?:use|touch|change|edit|modify|rename|delete|remove|add|deploy|install|drop)\\b"
+    },
     "_ALWAYS_RE": {
       "flags": "i",
       "source": "\\balways\\s+(.+)$"
+    },
+    "_ASK_TAIL_RE": {
+      "flags": "i",
+      "source": "(?:,\\s*|\\s+)(?:when you(?:'re| are) done|when done|please|thanks|now)\\s*$"
     },
     "_BIG_PREFIX_RE": {
       "flags": "i",
@@ -264,13 +295,45 @@
       "flags": "i",
       "source": "(?:actually\\s+)?let'?s\\s+(?:do|go with|use|take|pick|switch to)\\s+([A-Za-z][\\w\\-\\.]{1,28})"
     },
+    "_FENCE_BLOCK_RE": {
+      "flags": "s",
+      "source": "```.*?(?:```|\\Z)"
+    },
+    "_HI_CLAUSE_RE": {
+      "flags": "i",
+      "source": ",\\s*|\\s+(?:aur|lekin)\\s+"
+    },
+    "_HI_NEG_RE": {
+      "flags": "i",
+      "source": "^(.*?)\\s*\\b(?:mat\\s+(?:chh?ed\\w*|chh?u\\w*|chh?oo\\w*|badal\\w*|kar\\w*|hata\\w*|mita\\w*|daa?l\\w*|likh\\w*|laga\\w*|chala\\w*|bana\\w*|bhej\\w*|(?:use|touch|change|delete|add|update|remove)\\s+kar\\w*)|nahi\\s+(?:chh?ed|chh?oo|badal|kar|hata|mita|daa?l|likh|laga|chala|bana|bhej)\\w*na)\\b"
+    },
+    "_HI_OBJ_TAIL_RE": {
+      "flags": "i",
+      "source": "(?:\\s+(?:ko|ka|ki|ke|me|mein|touch|change|use|delete|add|update|remove))+$"
+    },
+    "_HI_ONLY_RE": {
+      "flags": "i",
+      "source": "\\b(?:sirf|keval|bas)\\s+\\S.*\\b(?:kar(?:o|na|iye)|bana(?:o|na)|badal(?:o|na)|likh(?:o|na)|rakh(?:o|na)|chahiye)\\b"
+    },
     "_INVISIBLE_INJECTION_RE": {
       "flags": "u",
       "source": "[\\x00-\\x08\\x0b-\\x1f\\x7f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff\\u{E0000}-\\u{E007F}]"
     },
+    "_NARRATIVE_RE": {
+      "flags": "i",
+      "source": "\\b(?:i|we)\\s+(?:do\\s+not|don['’]?t)\\s+(?:know|understand|remember|recall|think|believe|see)\\b|\\b(?:i|we|he|she|they|it)(?:['’]ve)?\\s+(?:(?:have|had|has)\\s+)?(?:only|never|always)\\s+(?:just\\s+)?(?!(?:need|feed|seed|embed|exceed|proceed|speed|succeed|shed)\\b)(?:\\w{2,}ed|got|had|went|saw|did|was|were|made|found|wrote|ran|took|began|knew)\\b|\\bi\\s+keep\\s+\\w+ing\\b"
+    },
+    "_NEGATED_TAIL_RE": {
+      "flags": "i",
+      "source": "(?:\\bnot|n['’]t|\\bnever|\\bnahi)\\s+(?:\\w+\\s+){0,2}$"
+    },
     "_NEG_WORD_RE": {
       "flags": "i",
       "source": "\\b(never|don['’]?t|do not|must not|without|avoid)\\b"
+    },
+    "_NOT_RULE_RE": {
+      "flags": "i",
+      "source": "\\b(?:i|we)\\s+don['’]?t\\s+(?:mind|care)\\b|\\b(?:it\\s+)?doesn['’]?t\\s+matter\\b|\\b(?:either\\s+way|up\\s+to\\s+you|no\\s+preference|whatever\\s+works)\\b"
     },
     "_OPT_ALT_RE": {
       "flags": "i",
@@ -291,6 +354,30 @@
     "_OPT_VERB_CUT_RE": {
       "flags": "i",
       "source": "\\s+(?:is|are|was|were|would|should|can|could|will|has|have|feels|looks|seems|sounds|works|runs|gets|provides|keeps|handles|covers|does|means)\\b.*$"
+    },
+    "_PROCEED_Q_RE": {
+      "flags": "i",
+      "source": "^(?:so\\s+|ok\\s+)?(?:(?:(?:should|shall|can|may)\\s+(?:i|we)|(?:(?:do|would)\\s+you\\s+)?(?:want|like)\\s+me\\s+to|ready\\s+to)\\s+)?(?:proceed|continue|go\\s+ahead|start|begin|keep\\s+going|carry\\s+on|move\\s+on|ready|ok|okay|sound\\s+good|make\\s+sense)(?:\\s+(?:now|then))?\\s*\\?+$|^(?:is\\s+there\\s+)?anything\\s+else\\b|^does\\s+(?:that|this)\\s+(?:help|make\\s+sense|look\\s+(?:good|right))\\b"
+    },
+    "_REPLY_CLAUSE_RE": {
+      "flags": "i",
+      "source": "[,.!?\\n]+|\\s+(?:aur|and|but|lekin)\\s+"
+    },
+    "_REPLY_NEG_RE": {
+      "flags": "i",
+      "source": "\\b(?:nahi|not|never|without)\\b|n['’]t\\b"
+    },
+    "_REVOKE_BLOCK_RE": {
+      "flags": "i",
+      "source": "\\?\\s*$|\\b(?:if|unless|until|once|when|not|never|no|except|but|only)\\b|n['’]t\\b"
+    },
+    "_REVOKE_LEAD_RE": {
+      "flags": "i",
+      "source": "^(?:(?:actually|ok|okay|please|now|and|also|so|you\\s+can|go\\s+ahead\\s+and)[,]?\\s+)+"
+    },
+    "_REVOKE_RE": {
+      "flags": "i",
+      "source": "^(?:forget|drop|ignore|scrap|lift|cancel|remove|skip)\\b.*\\b(?:rule|constraint|restriction|limit|ban)\\b"
     }
   },
   "prompt_injection": [
@@ -357,7 +444,7 @@
     "developer",
     "tool"
   ],
-  "rules_hash": "ef9bfb0975876851c11922970dce5510af1441eb34bc28254b685468fa8c1c1b",
+  "rules_hash": "3cffa48a80e48222aa2734b9c982a60b80893bc536529fcd2446bcf9a69e93d5",
   "schema": 1,
   "secret_patterns": [
     {
@@ -462,6 +549,12 @@
     "stated_next_step",
     "big_new_task",
     "continue"
+  ],
+  "typo_directives": [
+    "never",
+    "without",
+    "avoid",
+    "always"
   ],
   "weak_words": [
     "after",

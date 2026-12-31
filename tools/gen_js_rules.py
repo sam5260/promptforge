@@ -62,6 +62,25 @@ REQUIRED_PATTERNS = (
     "_OPT_TAIL_CUT_RE",
     "_INVISIBLE_INJECTION_RE",
     "_BIG_PREFIX_RE",
+    "ERROR_HARD_RE",
+    "TECH_RE",
+    "_NEGATED_TAIL_RE",
+    "NOW_STEP_RE",
+    "_PROCEED_Q_RE",
+    "_FENCE_BLOCK_RE",
+    "_NOT_RULE_RE",
+    "_NARRATIVE_RE",
+    "_HI_NEG_RE",
+    "_HI_ONLY_RE",
+    "_HI_CLAUSE_RE",
+    "_HI_OBJ_TAIL_RE",
+    "_REPLY_CLAUSE_RE",
+    "_REPLY_NEG_RE",
+    "_REVOKE_LEAD_RE",
+    "_REVOKE_RE",
+    "_ALLOW_RE",
+    "_REVOKE_BLOCK_RE",
+    "_ASK_TAIL_RE",
 )
 
 REQUIRED_CONSTANTS = (
@@ -71,6 +90,8 @@ REQUIRED_CONSTANTS = (
     "_WEAK",
     "_OPT_HEAD_STRIP",
     "_OBJ_DIR_WORDS",
+    "_OBJ_ARTICLES",
+    "_TYPO_DIRECTIVES",
     "_WHY_WHY",
     "_ALTS",
     "_PROMPT_INJECTION_PATS",
@@ -320,6 +341,8 @@ def extract_rules(mod) -> dict:
     weak_words = sorted(set(_string_list(_require(mod, "_WEAK"), "_WEAK")))
     opt_head_strip = sorted(set(_string_list(_require(mod, "_OPT_HEAD_STRIP"), "_OPT_HEAD_STRIP")))
     obj_dir_words = sorted(set(_string_list(_require(mod, "_OBJ_DIR_WORDS"), "_OBJ_DIR_WORDS")))
+    obj_articles = sorted(_string_list(_require(mod, "_OBJ_ARTICLES"), "_OBJ_ARTICLES"))
+    typo_directives = _string_list(_require(mod, "_TYPO_DIRECTIVES"), "_TYPO_DIRECTIVES")
     opt_name_skip = sorted(set(_string_list(_require(mod, "_OPT_NAME_SKIP"), "_OPT_NAME_SKIP")))
 
     return {
@@ -338,6 +361,8 @@ def extract_rules(mod) -> dict:
         "weak_words": weak_words,
         "opt_head_strip": opt_head_strip,
         "obj_dir_words": obj_dir_words,
+        "obj_articles": obj_articles,
+        "typo_directives": typo_directives,
         "opt_name_skip": opt_name_skip,
         "why_reasons": why_reasons,
         "alternatives": alternatives,

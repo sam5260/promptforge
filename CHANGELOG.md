@@ -16,6 +16,24 @@ Professionalization pass after the `v2.0.0` tag (`d87e554`): documentation
 suite, audit migration, GitHub presentation, CI validation and licensing. Not
 part of that tag; ships in the next commit/tag on `master`.
 
+### Fixed
+
+- Next-message engine (`nextmsg.py` and `extension/engine.js`), all covered by
+  `tests/test_engine_accuracy.py`:
+  - an error the user says is gone ("that did the trick", "problem solved") is
+    closed, and "still not fixed" no longer counts as resolved;
+  - "Now add X" after a resolved error becomes the next step;
+  - a rule the user takes back ("forget the no-Redis rule", "Redis is fine
+    now") is no longer carried or reported as broken;
+  - "failed" / "failure" as a topic is not an error unless the thread is
+    technical;
+  - an agent question with no listed options is the user's call instead of
+    `Continue.`; plain "Should I proceed?" still gets `Continue.`;
+  - "I only started last week" and "I don't know why" are not rules;
+  - common Hinglish rules, errors and claims are recognised.
+- The extension engine now matches Python on typo tolerance, fenced code,
+  preferences and descriptive "no ..." sentences.
+
 ### Added
 
 - `LICENSE` — standard MIT License, `Copyright (c) 2026 sam5260`, added to the
