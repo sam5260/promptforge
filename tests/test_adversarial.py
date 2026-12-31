@@ -785,7 +785,13 @@ class WebsiteCase(unittest.TestCase):
         outside = mkdtemp("pfadv_outside_")
         link = self.tmp / "out" / "escape"
         try:
-            os.symlink(str(outside), str(link))
+            try:
+                os.symlink(str(outside), str(link))
+            except OSError as exc:
+                # Windows without Developer Mode or admin rights
+                if getattr(exc, "winerror", None) != 1314:
+                    raise
+                self.skipTest("creating symlinks needs a Windows privilege")
             st, _j, _h = self.request(
                 "POST", "/api/save",
                 {"path": "out/escape/pwn.txt", "text": "x"})
