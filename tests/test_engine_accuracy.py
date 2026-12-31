@@ -236,6 +236,10 @@ class TestKeptRules(AccuracyCase):
                 self.assertTrue(self.rules(cid))
                 self.assertEqual(self.broke(cid), [])
 
+    def test_check_names_only_the_work_that_was_done(self):
+        self.assertTrue(self.cards["kept_did_not"]["message"].startswith(
+            "Run the checks for the CSS and paste the results"))
+
     def test_really_broken_rule_is_still_reported(self):
         for cid in ("guard_broke_after_negation",
                     "guard_broke_and_after_negation",

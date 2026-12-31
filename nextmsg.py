@@ -1162,7 +1162,8 @@ def _claim_object(text: str) -> str:
     m = re.search(
         r"\b(?:added|updated|changed|implemented|created|refactored|"
         r"migrated|renamed|set up|applied|integrated|tidied|moved|"
-        r"completed)\s+(.{3,70}?)(?:\.|,|\s+while|\s+for\b)", text, re.I)
+        r"completed)\s+(.{3,70}?)(?:\.|,|\s+while|\s+for\b|\s+without\b|"
+        r"\s+but\b|\s+and\s+(?:did|left|kept|i)\b)", text, re.I)
     return re.sub(r"\s+", " ", m.group(1)).strip() if m else "the last change"
 
 

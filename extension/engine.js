@@ -991,7 +991,7 @@
   }
 
   function claimObject(text) {
-    const rx = /\b(?:added|updated|changed|implemented|created|refactored|migrated|renamed|set up|applied|integrated|tidied|moved|completed)\s+(.{3,70}?)(?:\.|,|\s+while|\s+for\b)/i;
+    const rx = /\b(?:added|updated|changed|implemented|created|refactored|migrated|renamed|set up|applied|integrated|tidied|moved|completed)\s+(.{3,70}?)(?:\.|,|\s+while|\s+for\b|\s+without\b|\s+but\b|\s+and\s+(?:did|left|kept|i)\b)/i;
     const m = rx.exec(text);
     return m ? m[1].replace(/\s+/g, " ").trim() : "the last change";
   }
