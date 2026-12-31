@@ -1758,31 +1758,155 @@ def build_message(state, turns, constraints, decision, violations,
 
 
 _WHY_WHY = {
-    "unresolved_error": ("error signal with no later resolution", "error"),
-    "unverified_work": ("work claimed without verification", "claim"),
-    "open_question": ("agent asked; nobody answered", "question"),
-    "stated_next_step": ("next step stated by you", "step"),
-    "big_new_task": ("new workstream, not a continuation", "redirection"),
-    "continue": ("mid-plan, nothing pending", "progress"),
+    "unresolved_error": ("an error came up and nothing later says it is fixed",
+                         "error"),
+    "unverified_work": ("the AI says it did this but showed no check",
+                        "claim"),
+    "open_question": ("the AI asked and is waiting for an answer",
+                      "question"),
+    "stated_next_step": ("you said this comes next", "step"),
+    "big_new_task": ("you switched to a new task", "redirection"),
+    "continue": ("no error, open question or broken rule here", "progress"),
 }
 
+# Every alternative is a message that can be sent as it is.
 _ALTS = {
-    "unresolved_error": ["Ask for the full traceback if it is truncated.",
-                         "Paste the error verbatim and let it retry."],
-    "unverified_work": ["Ask what changed, file by file.",
-                        "Continue now, verify at the next checkpoint."],
-    "open_question": ["Answer the question directly — it is your call.",
-                      "Delegate: 'you pick, document why.'"],
-    "stated_next_step": ["Send only the next-step sentence.",
-                         "Add an owner or deadline if work is shared."],
-    "big_new_task": ["Answer inline if it is small.",
-                     "Finish the old thread first, then pivot."],
-    "continue": ["Stop and verify the last step first.",
-                 "Ask for a summary of what is done so far."],
+    "unresolved_error": ["Show me the full error message.",
+                         "Explain what caused the error before you change "
+                         "anything."],
+    "unverified_work": ["List every file you changed and what changed in it.",
+                        "Keep going, and check everything at the next step."],
+    "open_question": ["Compare the options in one line each before I choose.",
+                      "You pick, and explain why."],
+    "stated_next_step": ["Do only that step, then stop and show me the "
+                         "result.",
+                         "Explain that step before you start."],
+    "big_new_task": ["Give me a short plan before you start.",
+                     "Finish the current task first, then start this one."],
+    "continue": ["Check the last step before moving on.",
+                 "Summarize what is done and what is left."],
     "unresolved_error_violation": [
-        "Re-state the rule and ask for a revert only.",
-        "Ask for a diff of everything it touched."],
+        "Undo only the change that broke my rule.",
+        "Show me everything you changed."],
 }
+
+# The plain-language result: situation -> (tone, headline, what to do).
+_SUMMARY = {
+    "rule_broken": (
+        "problem", "The AI broke one of your rules",
+        "Send this message to point it out, and check what it changed."),
+    "ask_missed": (
+        "problem", "The AI skipped something you asked for",
+        "Send this message to bring it back to your request."),
+    "unresolved_error": (
+        "problem", "There is still an unsolved error",
+        "Send this message so it fixes the error first."),
+    "unverified_work": (
+        "check", "The AI says it is done, but showed no proof",
+        "Send this message to ask for a check before you trust it."),
+    "decide": (
+        "decide", "The AI needs your decision",
+        "Pick or type your answer. PromptForge never decides for you."),
+    "permission": (
+        "go", "The AI is asking to go ahead",
+        "Send this message if you agree."),
+    "approve_step": (
+        "go", "The AI told you its next step",
+        "Send this message if you agree with that step."),
+    "stated_next_step": (
+        "go", "Your next step is clear",
+        "Send this message to start it."),
+    "big_new_task": (
+        "go", "You started a new task",
+        "Open a new chat and send the detailed message there."),
+    "no_reply": (
+        "wait", "The AI has not answered your last message yet",
+        "Wait for its reply. If it is stuck, send this message."),
+    "continue": (
+        "ok", "No problem found",
+        "Send this message to keep going."),
+}
+
+_FACT_LABELS = {
+    "rule": "Your rule", "reply": "What the AI said", "ask": "You asked for",
+    "error": "The error", "question": "The question", "step": "Next step",
+}
+
+_YES_NO_Q_RE = re.compile(
+    r"^(?:should|shall|can|may)\s+(?:i|we)\b(?!.*\bor\b)|"
+    r"^(?:(?:do|would)\s+you\s+)?(?:want|like)\s+me\s+to\b(?!.*\bor\b)",
+    re.I)
+
+
+def _clip(text: str, limit: int = 140) -> str:
+    t = re.sub(r"\s+", " ", text).strip()
+    return t if len(t) <= limit else t[:limit - 1].rstrip() + "…"
+
+
+def _reply_evidence(reply: str, obj: str, verb: str = "") -> str:
+    """the sentence of the reply that shows the problem."""
+    sents = _sentences(reply)
+    tokens = _object_tokens(obj)
+    for s in sents:
+        done = _NOT_DONE_RE.sub(" ", s)
+        if any(_names_all(done, [t]) for t in tokens):
+            return s
+    for s in sents:
+        if len(verb) >= 4 and _typo_match(_NOT_DONE_RE.sub(" ", s), verb):
+            return s
+    for s in sents:
+        if CLAIM_RE.search(s) or GENERIC_ACTION_RE.search(s):
+            return s
+    return sents[0] if sents else reply
+
+
+def build_summary(state: str, turns: list[dict], decision: dict,
+                  violations: list[dict], your_call: bool) -> dict:
+    """what happened, the evidence and what to do, without jargon."""
+    lu, la = _last_user(turns), _last_assistant(turns)
+    facts: list[dict] = []
+    choices: list[str] = []
+
+    def fact(kind: str, text: str) -> None:
+        facts.append({"label": _FACT_LABELS[kind], "text": _clip(text)})
+
+    asked: list[str] = []
+    if state == "open_question" and your_call:
+        asked = _unanswered_questions(turns, decision) or (
+            [decision["posing_sent"]] if decision["posing_sent"] else [])
+    broken = [v for v in violations if v["kind"] == "broke_rule"]
+    if violations:
+        key = "rule_broken" if broken else "ask_missed"
+        for v in (broken or violations)[:3]:
+            fact("rule" if broken else "ask", v["detail"])
+        fact("reply", _reply_evidence(la["text"], violations[0]["object"] or "",
+                                      violations[0].get("verb") or ""))
+        for q in asked:
+            fact("question", q)
+    elif state == "open_question":
+        key = "decide" if your_call else "permission"
+        for q in asked:
+            fact("question", q)
+        if your_call and len(decision["options"]) >= 2:
+            choices = [f"Go with {o}." for o in decision["options"][:4]]
+        elif len(asked) == 1 and _YES_NO_Q_RE.search(asked[0]):
+            choices = ["Yes, go ahead.", "No, don't do that."]
+    elif state in ("continue", "stated_next_step") and lu and (
+            la is None or lu["index"] > la["index"]):
+        key = "no_reply"
+    elif (state == "stated_next_step" and la and lu
+          and la["index"] > lu["index"] and STEP_RE.search(la["text"])):
+        key = "approve_step"
+        fact("step", _step_sentence(la["text"]) or la["text"])
+    else:
+        key = state
+        if state == "unresolved_error":
+            fact("error", _error_excerpt(turns, _error_turn(turns) or 0))
+        elif state == "unverified_work" and la:
+            fact("reply", _reply_evidence(la["text"], ""))
+    tone, headline, todo = _SUMMARY[key]
+    return {"kind": key, "tone": tone, "headline": headline, "facts": facts,
+            "todo": todo, "choices": choices}
 
 
 def build_why(state, turns, constraints, decision, violations) -> list[dict]:
@@ -1806,13 +1930,13 @@ def build_why(state, turns, constraints, decision, violations) -> list[dict]:
     elif state == "stated_next_step":
         if decision.get("resolved_by_turn"):
             add(decision["resolved_by_turn"],
-                "your later turn resolved the choice (recency wins)")
+                "you made this choice, and the latest one counts")
         else:
             lu = _last_user(turns)
             la = _last_assistant(turns)
             if (la and (not lu or la["index"] > lu["index"])
                     and STEP_RE.search(la["text"])):
-                add(la["index"], "the assistant stated the next step")
+                add(la["index"], "the AI said this comes next")
             elif lu:
                 add(lu["index"], _WHY_WHY[state][0])
     elif state == "big_new_task":
@@ -1824,13 +1948,15 @@ def build_why(state, turns, constraints, decision, violations) -> list[dict]:
         if la:
             add(la["index"], _WHY_WHY[state][0])
     for v in violations[:2]:
-        add(v["rule_turn"], f"violation {v['kind']}: {v['detail'][:50]}")
+        add(v["rule_turn"],
+            ("the reply broke this rule: " if v["kind"] == "broke_rule"
+             else "the reply skipped this: ") + v["detail"][:50])
     for c in constraints[:2]:
         if not any(w["turn"] == c["turn"] and
                    c["text"][:20] in w["quote"] for w in why):
-            add(c["turn"], f"standing rule: {c['text'][:50]}")
+            add(c["turn"], f"you set this rule: {c['text'][:50]}")
     if decision.get("available") and decision.get("resolved_by_turn"):
-        add(decision["resolved_by_turn"], "decision resolved here")
+        add(decision["resolved_by_turn"], "you decided this here")
     return why
 
 
@@ -2162,6 +2288,8 @@ def analyze(transcript: str | None = None, *,
     alts = [a for a in alts if a != message][:2] + ["Continue."]
     return _scrub_card({
         "state": state,
+        "summary": build_summary(state, parsed_turns, decision, violations,
+                                 your_call),
         "message": message,
         "compiled_prompt": prompt_bundle["compiled_prompt"],
         "recommended_mode": prompt_bundle["recommended_mode"],
@@ -2308,7 +2436,11 @@ def _print_report(rep: dict) -> None:
 # ---------------------------------------------------------------------- cli
 
 def render_card(card: dict) -> str:
-    lines = [f"STATE: {card['state']}",
+    summary = card["summary"]
+    lines = [summary["headline"].upper()]
+    lines += [f"  {f['label']}: {f['text']}" for f in summary["facts"]]
+    lines += [f"  What to do: {summary['todo']}", "",
+             f"STATE: {card['state']}",
              f"YOUR CALL: {'yes' if card['your_call'] else 'no'}"]
     if card["violations"]:
         lines.append("VIOLATIONS:")

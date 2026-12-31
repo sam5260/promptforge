@@ -49,7 +49,6 @@ def render_filled(card: dict, platform: str = "claude.ai",
         "#result-area[hidden]{display:none}\n"
         "button{display:inline-flex;align-items:center;justify-content:center;"
         "line-height:1.25;white-space:nowrap;padding:9px 13px}\n"
-        ".engine-pill{white-space:nowrap}\n"
         ".brand{flex:0 0 auto}\n"
         "#open-sidepanel{flex:0 0 auto;padding:6px 12px}\n"
         ".out-box{display:block;white-space:pre-wrap;min-height:0}\n"
@@ -57,63 +56,51 @@ def render_filled(card: dict, platform: str = "claude.ai",
     )
     src = src.replace('id="result-area" hidden', 'id="result-area"')
 
-    state = card.get("state", "continue").replace("_", " ").upper()
-    if engine == "local":
-        pill_cls, pill_txt = "engine-pill live", "local python"
-    else:
-        pill_cls, pill_txt = "engine-pill", "offline engine"
-    src = src.replace('<span class="engine-pill" id="engine-pill">standby</span>',
-                      f'<span class="{pill_cls}" id="engine-pill">{esc(pill_txt)}</span>')
-    src = src.replace('id="status">Reads ChatGPT', 'id="status">Ready — edit if needed, then click Insert into AI Chat. Reads ChatGPT')
-    src = src.replace('<span class="badge state" id="b-state"></span>',
-                      f'<span class="badge state" id="b-state">{esc(state)}</span>')
-    src = src.replace('<span class="badge" id="b-turns"></span>',
-                      f'<span class="badge" id="b-turns">{card.get("turn_count", 0)} turns</span>')
-    src = src.replace('<span class="badge" id="b-platform"></span>',
-                      f'<span class="badge" id="b-platform">{esc(platform)}</span>')
-    if card.get("your_call"):
-        src = src.replace('id="b-call" hidden', 'id="b-call"')
+    def fill(ident: str, text: str) -> None:
+        nonlocal src
+        marker = f'id="{ident}"></'
+        if src.count(marker) != 1:
+            raise SystemExit(f"popup.html no longer has an empty #{ident}")
+        src = src.replace(marker, f'id="{ident}">{text}</')
+
+    summary = card["summary"]
+    src = src.replace('id="summary"', f'id="summary" data-tone="{esc(summary["tone"])}"')
+    fill("sum-headline", esc(summary["headline"]))
+    fill("sum-facts", "".join(
+        f'<p class="fact"><b>{esc(f["label"])}</b>{esc(f["text"])}</p>'
+        for f in summary["facts"]))
+    fill("sum-todo", esc(summary["todo"]))
+    if summary["choices"]:
+        src = src.replace('id="sum-choices" hidden></div>', 'id="sum-choices">' + "".join(
+            f"<button>{esc(c)}</button>" for c in summary["choices"]) + "</div>")
 
     if mode == "message":
-        body = card.get("message", "")
-        src = src.replace('<div class="tab active" id="tab-prompt">',
-                          '<div class="tab" id="tab-prompt">')
-        src = src.replace('<div class="tab" id="tab-msg">',
-                          '<div class="tab active" id="tab-msg">')
+        body = "" if summary["kind"] == "decide" else card.get("message", "")
     else:
         body = card.get("compiled_prompt") or card.get("message", "")
+        src = src.replace('class="tab active" id="tab-msg"', 'class="tab" id="tab-msg"')
+        src = src.replace('class="tab" id="tab-prompt"', 'class="tab active" id="tab-prompt"')
     src = src.replace('<textarea class="out-box" id="out-box" spellcheck="false"></textarea>',
                       f'<div class="out-box" id="out-box">{esc(body)}</div>')
-
-    viols = card.get("violations") or []
-    if viols:
-        src = src.replace('id="viol-sect" hidden', 'id="viol-sect"')
-        src = src.replace('id="viol-list"></ul>', 'id="viol-list">' + "".join(
-            li(f'<span class="q">[{esc(v.get("kind"))}]</span> {esc(v.get("detail"))}', "viol-item")
-            for v in viols) + "</ul>")
 
     alerts = card.get("security_alerts") or []
     if alerts:
         src = src.replace('id="sec-alert-sect" hidden', 'id="sec-alert-sect"')
-        src = src.replace('id="sec-alert-list"></ul>', 'id="sec-alert-list">' + "".join(
-            li(f'<span class="q">[{esc(a.get("kind"))}]</span> {esc(a.get("detail"))}', "viol-item")
-            for a in alerts) + "</ul>")
-
-    why = card.get("why") or []
-    src = src.replace('id="why-list"></ul>', 'id="why-list">' + "".join(
-        li(f'<span class="q">turn {esc(w.get("turn"))}: "{esc(str(w.get("quote"))[:64])}…"</span> — {esc(w.get("reason"))}')
-        for w in why) + "</ul>")
-
-    cons = card.get("constraints_carried") or []
-    cons_html = ("".join(li(f'<span class="q">turn {esc(c.get("turn"))}:</span> {esc(c.get("text"))}')
-                         for c in cons) if cons
-                 else li('<span class="q">none detected in thread</span>'))
-    src = src.replace('id="cons-list"></ul>', f'id="cons-list">{cons_html}</ul>')
-
-    alts = card.get("alternatives") or []
-    src = src.replace('id="alt-list"></ul>', 'id="alt-list">' + "".join(
-        li(f'↳ {esc(a)}', "") .replace("<li", '<li style="cursor:pointer;color:var(--acc)"')
-        for a in alts) + "</ul>")
+        fill("sec-alert-list", "".join(li(esc(a.get("detail")), "viol-item") for a in alerts))
+    fill("alt-list", "".join(
+        li(f'<button class="alt">{esc(a)}</button>')
+        for a in card.get("alternatives") or [] if a != card.get("message")))
+    fill("cons-list", "".join(
+        li(esc(t)) for t in dict.fromkeys(
+            c.get("text") for c in card.get("constraints_carried") or [])))
+    fill("b-state", esc(card.get("state", "continue").replace("_", " ")))
+    fill("b-turns", f'{card.get("turn_count", 0)} messages')
+    fill("b-platform", esc(platform))
+    fill("engine-pill", "local python" if engine == "local" else "offline engine")
+    fill("why-list", "".join(
+        li(f'<span class="q">Message {esc(w.get("turn"))}: "{esc(w.get("quote"))}"</span>'
+           f'<br>{esc(w.get("reason"))}')
+        for w in card.get("why") or []))
 
     return src
 

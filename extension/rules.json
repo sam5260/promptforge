@@ -1,32 +1,32 @@
 {
   "alternatives": {
     "big_new_task": [
-      "Answer inline if it is small.",
-      "Finish the old thread first, then pivot."
+      "Give me a short plan before you start.",
+      "Finish the current task first, then start this one."
     ],
     "continue": [
-      "Stop and verify the last step first.",
-      "Ask for a summary of what is done so far."
+      "Check the last step before moving on.",
+      "Summarize what is done and what is left."
     ],
     "open_question": [
-      "Answer the question directly — it is your call.",
-      "Delegate: 'you pick, document why.'"
+      "Compare the options in one line each before I choose.",
+      "You pick, and explain why."
     ],
     "stated_next_step": [
-      "Send only the next-step sentence.",
-      "Add an owner or deadline if work is shared."
+      "Do only that step, then stop and show me the result.",
+      "Explain that step before you start."
     ],
     "unresolved_error": [
-      "Ask for the full traceback if it is truncated.",
-      "Paste the error verbatim and let it retry."
+      "Show me the full error message.",
+      "Explain what caused the error before you change anything."
     ],
     "unresolved_error_violation": [
-      "Re-state the rule and ask for a revert only.",
-      "Ask for a diff of everything it touched."
+      "Undo only the change that broke my rule.",
+      "Show me everything you changed."
     ],
     "unverified_work": [
-      "Ask what changed, file by file.",
-      "Continue now, verify at the next checkpoint."
+      "List every file you changed and what changed in it.",
+      "Keep going, and check everything at the next step."
     ]
   },
   "ask_verbs": [
@@ -57,6 +57,14 @@
     "audit",
     "make sure"
   ],
+  "fact_labels": {
+    "ask": "You asked for",
+    "error": "The error",
+    "question": "The question",
+    "reply": "What the AI said",
+    "rule": "Your rule",
+    "step": "Next step"
+  },
   "generator": "tools/gen_js_rules.py",
   "generic_heads": [
     "add",
@@ -413,6 +421,10 @@
     "_REVOKE_RE": {
       "flags": "i",
       "source": "^(?:forget|drop|ignore|scrap|lift|cancel|remove|skip)\\b.*\\b(?:rule|constraint|restriction|limit|ban)\\b"
+    },
+    "_YES_NO_Q_RE": {
+      "flags": "i",
+      "source": "^(?:should|shall|can|may)\\s+(?:i|we)\\b(?!.*\\bor\\b)|^(?:(?:do|would)\\s+you\\s+)?(?:want|like)\\s+me\\s+to\\b(?!.*\\bor\\b)"
     }
   },
   "prompt_injection": [
@@ -479,7 +491,7 @@
     "developer",
     "tool"
   ],
-  "rules_hash": "a683fea14598bbf3a531744728cf53bc6471280c59df3f933673d2a7e4e7f62b",
+  "rules_hash": "e01313f2ac1fad7d916faf060d42b03b4adb2489fa6b74d9bfee0e6a82bc2e96",
   "schema": 1,
   "secret_patterns": [
     {
@@ -585,6 +597,63 @@
     "big_new_task",
     "continue"
   ],
+  "summary": {
+    "approve_step": [
+      "go",
+      "The AI told you its next step",
+      "Send this message if you agree with that step."
+    ],
+    "ask_missed": [
+      "problem",
+      "The AI skipped something you asked for",
+      "Send this message to bring it back to your request."
+    ],
+    "big_new_task": [
+      "go",
+      "You started a new task",
+      "Open a new chat and send the detailed message there."
+    ],
+    "continue": [
+      "ok",
+      "No problem found",
+      "Send this message to keep going."
+    ],
+    "decide": [
+      "decide",
+      "The AI needs your decision",
+      "Pick or type your answer. PromptForge never decides for you."
+    ],
+    "no_reply": [
+      "wait",
+      "The AI has not answered your last message yet",
+      "Wait for its reply. If it is stuck, send this message."
+    ],
+    "permission": [
+      "go",
+      "The AI is asking to go ahead",
+      "Send this message if you agree."
+    ],
+    "rule_broken": [
+      "problem",
+      "The AI broke one of your rules",
+      "Send this message to point it out, and check what it changed."
+    ],
+    "stated_next_step": [
+      "go",
+      "Your next step is clear",
+      "Send this message to start it."
+    ],
+    "unresolved_error": [
+      "problem",
+      "There is still an unsolved error",
+      "Send this message so it fixes the error first."
+    ],
+    "unverified_work": [
+      "check",
+      "The AI says it is done, but showed no proof",
+      "Send this message to ask for a check before you trust it."
+    ]
+  },
   "typo_directives": [
     "never",
     "without",
@@ -630,27 +699,27 @@
   ],
   "why_reasons": {
     "big_new_task": [
-      "new workstream, not a continuation",
+      "you switched to a new task",
       "redirection"
     ],
     "continue": [
-      "mid-plan, nothing pending",
+      "no error, open question or broken rule here",
       "progress"
     ],
     "open_question": [
-      "agent asked; nobody answered",
+      "the AI asked and is waiting for an answer",
       "question"
     ],
     "stated_next_step": [
-      "next step stated by you",
+      "you said this comes next",
       "step"
     ],
     "unresolved_error": [
-      "error signal with no later resolution",
+      "an error came up and nothing later says it is fixed",
       "error"
     ],
     "unverified_work": [
-      "work claimed without verification",
+      "the AI says it did this but showed no check",
       "claim"
     ]
   }

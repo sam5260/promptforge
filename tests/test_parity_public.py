@@ -27,6 +27,7 @@ NODE = shutil.which("node")
 # own offline_js stub. compiled_prompt is checked separately below.
 CANONICAL_FIELDS = (
     "state",
+    "summary",
     "your_call",
     "message",
     "violations",

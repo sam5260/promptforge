@@ -32,17 +32,32 @@ button.ghost{background:none;border:1px solid var(--line);color:var(--fg);
 .err{color:var(--bad);font:13px var(--mono);margin:12px 0}
 .card{display:none;margin-top:22px;background:var(--panel);
   border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.badges{display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px 0}
+.summary {
+  background: var(--panel); border: 1px solid var(--line);
+  border-left: 4px solid var(--acc); border-radius: 8px;
+  padding: 12px 14px; margin: 16px;
+}
+.summary[data-tone="problem"] { border-left-color: var(--bad); }
+.summary[data-tone="check"], .summary[data-tone="wait"] { border-left-color: var(--warn); }
+.summary[data-tone="ok"], .summary[data-tone="go"] { border-left-color: var(--ok); }
+.summary h2 { font-size: 19px; line-height: 1.3; margin: 0 0 8px; }
+.fact { margin: 0 0 6px; }
+.fact b { display: block; font-size: 11px; font-weight: 600; color: var(--dim); }
+.todo { margin: 10px 0 0; padding-top: 9px; border-top: 1px solid var(--line); }
+.choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.choices button { background: var(--panel2); border: 1px solid var(--acc); color: var(--fg); }
+[hidden]{display:none!important}
+details.sect summary{cursor:pointer;color:var(--dim);margin-bottom:8px}
+.badges{display:flex;gap:8px;flex-wrap:wrap;padding:6px 0}
 .badge{font:11px var(--mono);color:var(--dim);border:1px solid var(--line);
   border-radius:20px;padding:3px 11px}
 .badge.state{color:#04121f;background:var(--acc);border-color:var(--acc);
   font-weight:700;letter-spacing:.4px}
 .badge.call{color:var(--warn);border-color:var(--warn)}
 .sect{padding:14px 16px;border-top:1px solid var(--line)}
-.sect h3{margin:0 0 8px;font:700 11px var(--mono);letter-spacing:1.2px;
-  color:var(--dim);text-transform:uppercase}
+.sect h3{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--dim)}
 .msg{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
-  padding:12px 14px;font:14px/1.6 var(--mono);white-space:pre-wrap;
+  padding:12px 14px;font-size:14px;line-height:1.6;white-space:pre-wrap;
   color:#fff;position:relative}
 .msg .copy{position:absolute;top:8px;right:8px}
 ul.items{margin:0;padding:0;list-style:none}
@@ -63,8 +78,8 @@ pre.diffish{margin:0;font:12px var(--mono);color:var(--dim);white-space:pre-wrap
   <h1>PromptForge — next message</h1>
   <a href="/">← builder</a>
 </header>
-<p class="sub">Paste the full chat transcript. Get the next message you send,
-with the reason, the constraints carried, and the alternatives.
+<p class="sub">Paste a full AI chat. See what happened, what to do, and the
+message to send.
 <span style="color:var(--warn)">Never invents your decisions.</span></p>
 
 <textarea id="tx" placeholder="user: Add response caching to /api/inventory. Don't change the response shape — clients depend on it.&#10;assistant: Added an LRU cache in front of /api/inventory."></textarea>
@@ -77,27 +92,34 @@ with the reason, the constraints carried, and the alternatives.
 <div class="err" id="err"></div>
 
 <div class="card" id="card">
-  <div class="badges">
-    <span class="badge state" id="b-state"></span>
-    <span class="badge" id="b-turns"></span>
-    <span class="badge" id="b-rec"></span>
-    <span class="badge call" id="b-call" hidden>YOUR CALL — nothing moves until you pick</span>
-  </div>
-  <div class="sect">
-    <h3>next message (quick steer)</h3>
+  <section class="summary" id="summary" aria-live="polite">
+    <h2 id="sum-headline"></h2>
+    <div id="sum-facts"></div>
+    <p class="todo" id="sum-todo"></p>
+    <div class="choices" id="sum-choices" hidden></div>
+  </section>
+  <div class="sect" id="sec-sect" hidden><h3>Be careful: suspicious text in this chat</h3>
+    <ul class="items viol" id="sec"></ul></div>
+  <div class="sect" id="msg-sect">
+    <h3>Message to send</h3>
     <div class="msg"><span id="message"></span>
       <button class="ghost copy" id="copy">copy</button></div>
   </div>
-  <div class="sect" id="prompt-sect">
-    <h3>full compiled prompt (context + constraints + verification gate)</h3>
+  <div class="sect" id="alt-sect"><h3>Or send one of these</h3><ul class="items" id="alts"></ul></div>
+  <div class="sect" id="cons-sect"><h3>Your rules in this chat</h3><ul class="items cons" id="cons"></ul></div>
+  <details class="sect" id="prompt-sect">
+    <summary>Detailed message</summary>
     <div class="msg"><span id="compiled-prompt"></span>
       <button class="ghost copy" id="copy-prompt">copy prompt</button></div>
-  </div>
-  <div class="sect"><h3>why</h3><ul class="items" id="why"></ul></div>
-  <div class="sect"><h3>constraints carried</h3><ul class="items cons" id="cons"></ul></div>
-  <div class="sect" id="viol-sect" hidden><h3>violations detected</h3>
-    <ul class="items viol" id="viol"></ul></div>
-  <div class="sect"><h3>alternatives</h3><ul class="items" id="alts"></ul></div>
+  </details>
+  <details class="sect">
+    <summary>How this was worked out</summary>
+    <div class="badges">
+      <span class="badge" id="b-state"></span>
+      <span class="badge" id="b-turns"></span>
+    </div>
+    <ul class="items" id="why"></ul>
+  </details>
 </div>
 </div>
 
@@ -106,24 +128,36 @@ const $ = id => document.getElementById(id);
 const SAMPLE = "user: Add response caching to /api/inventory. Don't change the response shape — clients depend on it.\nassistant: Added an LRU cache in front of /api/inventory. I also tidied the serializer while I was in there.";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-function li(quote, body){
-  return `<li><span class="q">${esc(quote)}</span> — ${esc(body)}</li>`;
-}
 function render(card){
-  $("b-state").textContent = card.state.replace(/_/g," ");
-  $("b-turns").textContent = card.turn_count + (card.turn_count===1?" turn":" turns");
-  $("b-rec").textContent = "recommended: " + (card.recommended_mode === "compiled_prompt" ? "full prompt" : "quick message");
-  $("b-call").hidden = !card.your_call;
+  const sum = card.summary;
+  $("summary").dataset.tone = sum.tone;
+  $("sum-headline").textContent = sum.headline;
+  $("sum-facts").innerHTML = sum.facts.map(f =>
+    `<p class="fact"><b>${esc(f.label)}</b>${esc(f.text)}</p>`).join("");
+  $("sum-todo").textContent = sum.todo;
+  // a decision belongs to the user: show the message box once they pick
+  $("msg-sect").hidden = sum.kind === "decide";
   $("message").textContent = card.message;
+  $("sum-choices").hidden = sum.choices.length === 0;
+  $("sum-choices").innerHTML = sum.choices.map(c => `<button>${esc(c)}</button>`).join("");
+  $("sum-choices").querySelectorAll("button").forEach((btn, i) => {
+    btn.onclick = () => { $("message").textContent = sum.choices[i]; $("msg-sect").hidden = false; };
+  });
+  const sec = card.security_alerts || [];
+  $("sec-sect").hidden = sec.length === 0;
+  $("sec").innerHTML = sec.map(a => `<li>${esc(a.detail)}</li>`).join("");
+  $("prompt-sect").open = sum.kind === "big_new_task";
   $("compiled-prompt").textContent = card.compiled_prompt || card.message;
-  $("why").innerHTML = card.why.map(w => li(`turn ${w.turn}: ${w.quote}`, w.reason)).join("");
-  $("cons").innerHTML = card.constraints_carried.length
-    ? card.constraints_carried.map(c => li(`turn ${c.turn}:`, c.text)).join("")
-    : `<li><span class="why">none — nothing standing from the user</span></li>`;
-  const v = card.violations || [];
-  $("viol-sect").hidden = v.length === 0;
-  $("viol").innerHTML = v.map(x => li(`[${x.kind}]`, x.detail)).join("");
-  $("alts").innerHTML = card.alternatives.map(a => `<li>${esc(a)}</li>`).join("");
+  const alts = card.alternatives.filter(a => a !== card.message);
+  $("alt-sect").hidden = alts.length === 0;
+  $("alts").innerHTML = alts.map(a => `<li>${esc(a)}</li>`).join("");
+  const rules = [...new Set(card.constraints_carried.map(c => c.text))];
+  $("cons-sect").hidden = rules.length === 0;
+  $("cons").innerHTML = rules.map(r => `<li>${esc(r)}</li>`).join("");
+  $("b-state").textContent = card.state.replace(/_/g," ");
+  $("b-turns").textContent = card.turn_count + (card.turn_count===1?" message":" messages");
+  $("why").innerHTML = card.why.map(w =>
+    `<li><span class="q">Message ${esc(w.turn)}: "${esc(w.quote)}"</span><span class="why">${esc(w.reason)}</span></li>`).join("");
   $("card").style.display = "block";
 }
 async function run(){

@@ -19,7 +19,7 @@
     "ERROR_HARD_RE", "TECH_RE", "_NEGATED_TAIL_RE", "NOW_STEP_RE",
     "_PROCEED_Q_RE", "_FENCE_BLOCK_RE", "_NOT_RULE_RE", "_NARRATIVE_RE",
     "_HI_NEG_RE", "_HI_ONLY_RE", "_HI_CLAUSE_RE", "_HI_OBJ_TAIL_RE",
-    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_NOT_DONE_RE", "_REVOKE_RE",
+    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_NOT_DONE_RE", "_YES_NO_Q_RE", "_REVOKE_RE",
     "_ALLOW_RE", "_REVOKE_BLOCK_RE", "_ASK_TAIL_RE"
   ];
 
@@ -184,6 +184,8 @@
       optNameSkip: new Set(doc.opt_name_skip || []),
       whyReasons: doc.why_reasons,
       alternatives: doc.alternatives,
+      summary: doc.summary || {},
+      factLabels: doc.fact_labels || {},
       promptInjection,
       secretPatterns
     };
@@ -1565,13 +1567,13 @@
     } else if (state === "stated_next_step") {
       if (decision.resolved_by_turn) {
         add(decision.resolved_by_turn,
-            "your later turn resolved the choice (recency wins)");
+            "you made this choice, and the latest one counts");
       } else {
         const lu = lastUser(turns);
         const la = lastAssistant(turns);
         if (la && (!lu || la.index > lu.index) &&
             R.patterns.STEP_RE.test(la.text)) {
-          add(la.index, "the assistant stated the next step");
+          add(la.index, "the AI said this comes next");
         } else if (lu) {
           add(lu.index, R.whyReasons[state][0]);
         }
@@ -1584,21 +1586,93 @@
       if (la) add(la.index, R.whyReasons[state][0]);
     }
     for (const v of violations.slice(0, 2)) {
-      add(v.rule_turn, "violation " + v.kind + ": " + cpSlice(v.detail, 50));
+      add(v.rule_turn, (v.kind === "broke_rule"
+        ? "the reply broke this rule: " : "the reply skipped this: ") + cpSlice(v.detail, 50));
     }
     for (const c of constraints.slice(0, 2)) {
       if (!why.some(w => w.turn === c.turn &&
                         w.quote.includes(cpSlice(c.text, 20)))) {
-        add(c.turn, "standing rule: " + cpSlice(c.text, 50));
+        add(c.turn, "you set this rule: " + cpSlice(c.text, 50));
       }
     }
     if (decision.available && decision.resolved_by_turn) {
-      add(decision.resolved_by_turn, "decision resolved here");
+      add(decision.resolved_by_turn, "you decided this here");
     }
     return why;
   }
 
   // --------------------------------------------------- contextual prompt
+
+  function clip(text, limit) {
+    const t = String(text).replace(/\s+/g, " ").trim();
+    return cpLen(t) <= limit ? t : cpSlice(t, limit - 1).trimEnd() + "\u2026";
+  }
+
+  // the sentence of the reply that shows the problem
+  function replyEvidence(reply, obj, verb) {
+    const sents = sentences(reply);
+    const tokens = objectTokens(obj);
+    for (const s of sents) {
+      const done = replaceAll(R.patterns._NOT_DONE_RE, s, " ");
+      if (tokens.some(t => namesAll(done, [t]))) return s;
+    }
+    if (cpLen(verb) >= 4) {
+      for (const s of sents) {
+        if (typoMatch(replaceAll(R.patterns._NOT_DONE_RE, s, " "), verb)) return s;
+      }
+    }
+    for (const s of sents) {
+      if (R.patterns.CLAIM_RE.test(s) || R.patterns.GENERIC_ACTION_RE.test(s)) return s;
+    }
+    return sents.length ? sents[0] : reply;
+  }
+
+  // what happened, the evidence and what to do, without jargon
+  function buildSummary(state, turns, decision, violations, yourCall) {
+    const lu = lastUser(turns);
+    const la = lastAssistant(turns);
+    const facts = [];
+    let choices = [];
+    let key = state;
+    const fact = (kind, text) =>
+      facts.push({ label: R.factLabels[kind], text: clip(text, 140) });
+    let asked = [];
+    if (state === "open_question" && yourCall) {
+      asked = unansweredQuestions(turns, decision);
+      if (!asked.length && decision.posing_sent) asked = [decision.posing_sent];
+    }
+    const broken = violations.filter(v => v.kind === "broke_rule");
+    if (violations.length) {
+      key = broken.length ? "rule_broken" : "ask_missed";
+      for (const v of (broken.length ? broken : violations).slice(0, 3)) {
+        fact(broken.length ? "rule" : "ask", v.detail);
+      }
+      fact("reply", replyEvidence(la.text, violations[0].object || "",
+                                  violations[0].verb || ""));
+      for (const q of asked) fact("question", q);
+    } else if (state === "open_question") {
+      key = yourCall ? "decide" : "permission";
+      for (const q of asked) fact("question", q);
+      if (yourCall && decision.options.length >= 2) {
+        choices = decision.options.slice(0, 4).map(o => "Go with " + o + ".");
+      } else if (asked.length === 1 && R.patterns._YES_NO_Q_RE.test(asked[0])) {
+        choices = ["Yes, go ahead.", "No, don't do that."];
+      }
+    } else if ((state === "continue" || state === "stated_next_step") && lu &&
+               (!la || lu.index > la.index)) {
+      key = "no_reply";
+    } else if (state === "stated_next_step" && la && lu && la.index > lu.index &&
+               R.patterns.STEP_RE.test(la.text)) {
+      key = "approve_step";
+      fact("step", stepSentence(la.text) || la.text);
+    } else if (state === "unresolved_error") {
+      fact("error", errorExcerpt(turns, errorTurn(turns) || 0));
+    } else if (state === "unverified_work" && la) {
+      fact("reply", replyEvidence(la.text, "", ""));
+    }
+    const [tone, headline, todo] = R.summary[key];
+    return { kind: key, tone, headline, facts, todo, choices };
+  }
 
   function buildContextualPrompt(state, turns, constraints, decision,
                                  violations, yourCall, message) {
@@ -1719,6 +1793,7 @@
 
     const card = {
       state,
+      summary: buildSummary(state, parsedTurns, decision, violations, yourCall),
       message,
       compiled_prompt: promptBundle.compiled_prompt,
       recommended_mode: promptBundle.recommended_mode,

@@ -23,6 +23,10 @@ assistant: That mismatch is consistent with the BOM being read as part of the fi
 
 ```
 $ python3 nextmsg.py synthetic_csv_bom.txt
+THERE IS STILL AN UNSOLVED ERROR
+  The error: Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\ufeffid' i
+  What to do: Send this message so it fixes the error first.
+
 STATE: unresolved_error
 YOUR CALL: no
 
@@ -30,17 +34,17 @@ MESSAGE:
 The error is still open (Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\ufeffid' i) — fix the root cause first. Use the Python standard library only - no pandas, no Flask, no extra packages.
 
 WHY:
-  - turn 3: "Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\" — error signal with no later resolution
-  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — standing rule: Use the Python standard library only - no pandas, 
-  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — standing rule: Keep the existing endpoint names /upload and /heal
+  - turn 3: "Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\" — an error came up and nothing later says it is fixed
+  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — you set this rule: Use the Python standard library only - no pandas, 
+  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — you set this rule: Keep the existing endpoint names /upload and /heal
 
 CONSTRAINTS CARRIED:
   - turn 1: Use the Python standard library only - no pandas, no Flask, no extra packages
   - turn 1: Keep the existing endpoint names /upload and /health exactly as they are
 
 ALTERNATIVES:
-  - Ask for the full traceback if it is truncated.
-  - Paste the error verbatim and let it retry.
+  - Show me the full error message.
+  - Explain what caused the error before you change anything.
   - Continue.
 ```
 
