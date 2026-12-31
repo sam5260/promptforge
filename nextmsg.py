@@ -156,17 +156,57 @@ ERROR_RE = re.compile(
     r"AssertionError|IndexError|AttributeError|"
     r"\berror:\s|\bfailed:|\bfailing\b|\bfailure\b|\bfails?\b|"
     r"\bcrash(?:ed|es|ing)?\b|\bstill failing\b|\bbroke again\b|"
-    r"\bflaky\b|\bdoesn'?t work\b|\bnot working\b", re.I)
+    r"\bflaky\b|\bdoesn'?t work\b|\bnot working\b|"
+    r"\bchal nahi rah\w+|\bnahi chal rah\w+|\bkaam nahi kar rah\w+|"
+    r"\berror aa rah\w+", re.I)
+
+# The part of ERROR_RE that is a defect report on its own. The remaining
+# words (fails, failure, crash, flaky) are also ordinary English ("why the
+# republic failed"), so they need a technical thread around them.
+ERROR_HARD_RE = re.compile(
+    r"Traceback \(most recent call last\)|ModuleNotFoundError|ImportError|"
+    r"SyntaxError|NameError|KeyError|ValueError|TypeError|RuntimeError|"
+    r"AssertionError|IndexError|AttributeError|"
+    r"\berror:\s|\bfailed:|\bstill failing\b|\bbroke again\b|"
+    r"\bdoesn'?t work\b|\bnot working\b|"
+    r"\b(?:it|this|that)\s+(?:still\s+|just\s+|always\s+|now\s+)?"
+    r"(?:fails|crashes|crashed)\b|\bkeeps (?:failing|crashing)\b|"
+    r"\bchal nahi rah\w+|\bnahi chal rah\w+|\bkaam nahi kar rah\w+|"
+    r"\berror aa rah\w+", re.I)
+
+TECH_RE = re.compile(
+    r"```|`[^`\n]+`|\w\(\)|(?:^|\s)/[a-z][\w-]*|"
+    r"\b[\w-]+\.(?:py|js|jsx|ts|tsx|json|ya?ml|env|md|go|rs|java|sql|db|"
+    r"csv|txt|toml|ini|sh|html|css|log)\b|"
+    r"\b(?:tests?|builds?|code|scripts?|servers?|api|endpoints?|deploy\w*|"
+    r"compil\w+|functions?|apps?|bugs?|databases?|db|query|queries|module|"
+    r"modules|import|install\w*|login|upload\w*|download\w*|csv|json|"
+    r"click\w*|button|browser|website|software|program|command|terminal|"
+    r"config|parser|loader|service|migration|pipeline|ci|repo|commit|"
+    r"branch|merge|package|docker|cache|timeout|request|response|exception|"
+    r"stack|logs?|debug\w*|patch\w*|refactor\w*|python|javascript|"
+    r"checkout|worker|job|jobs|run|runs|running)\b", re.I)
 
 RESOLVE_RE = re.compile(
     r"\bworks? now\b|\bis working\b|\bfixed\b|\bpassing\b|\bgreen\b|"
     r"\bresolved\b|\bconfirmed\b|\bno longer (?:failing|broken)|"
-    r"\b(?:all\s+)?(?:checks?|tests?) pass", re.I)
+    r"\b(?:all\s+)?(?:checks?|tests?) pass|"
+    r"\bdid the trick\b|\bthat (?:did it|worked)\b|\bsolved\b|"
+    r"\b(?:problem|issue|error|bug)(?:['’]s| is) gone\b|"
+    r"\bchal gaya\b|\bsahi chal raha\b|"
+    r"\b(?:theek|thik|sahi|fix|solve) ho gaya\b", re.I)
+
+# "still not fixed", "isn't resolved": the resolving word is negated.
+_NEGATED_TAIL_RE = re.compile(
+    r"(?:\bnot|n['’]t|\bnever|\bnahi)\s+(?:\w+\s+){0,2}$", re.I)
 
 CLAIM_RE = re.compile(
     r"\b(?:added|updated|changed|fixed|implemented|created|wrote|"
     r"refactored|migrated|renamed|set up|pushed|applied|integrated|"
-    r"tidied|moved|rewrote|completed|done)\b", re.I)
+    r"tidied|moved|rewrote|completed|done)\b|"
+    r"\b(?:add|update|change|fix|create|delete|remove|rename|move|"
+    r"implement)\s+(?:kar\s+)?(?:diya|diye|di|kiya|kiye|liya)\b|"
+    r"\b(?:bana|badal|hata|jod)\s+(?:diya|diye|di)\b", re.I)
 
 VERIFY_RE = re.compile(
     r"\btests? pass(?:ing|ed)?\b|\bpassing\b|\bgreen\b|\bverified\b|"
@@ -189,6 +229,25 @@ STEP_RE = re.compile(
     r"\bnext\s*[,:]?\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\b|"
     r"\bthen\b|\bafter that\b|\bstep\s*\d+\b|\blet'?s\s+"
     r"(?:do|go with|use|run|start|move|switch)\b|\border of operations\b",
+    re.I)
+
+# "Now add rate limiting": the user moved on to a new ask.
+NOW_STEP_RE = re.compile(
+    r"^(?:(?:ok|okay|great|so)[,.]?\s+)?now[,]?\s+(?=(?:run|fix|add|check|"
+    r"test|verify|show|give|send|update|write|migrate|remove|rename|review|"
+    r"deploy|restart|delete|create|install|wire|audit|build|implement|"
+    r"refactor|make|move|change|set)\b)", re.I)
+
+# A question that only asks for a green light, or small talk. "Continue."
+# answers it; anything more specific is the user's decision.
+_PROCEED_Q_RE = re.compile(
+    r"^(?:so\s+|ok\s+)?(?:(?:(?:should|shall|can|may)\s+(?:i|we)|"
+    r"(?:(?:do|would)\s+you\s+)?(?:want|like)\s+me\s+to|ready\s+to)\s+)?"
+    r"(?:proceed|continue|go\s+ahead|start|begin|keep\s+going|carry\s+on|"
+    r"move\s+on|ready|ok|okay|sound\s+good|make\s+sense)"
+    r"(?:\s+(?:now|then))?\s*\?+$|"
+    r"^(?:is\s+there\s+)?anything\s+else\b|"
+    r"^does\s+(?:that|this)\s+(?:help|make\s+sense|look\s+(?:good|right))\b",
     re.I)
 
 CONSTR_RE = re.compile(
@@ -346,6 +405,54 @@ _NOT_RULE_RE = re.compile(
     re.I)
 
 
+# A directive word used to tell a story ("I only started last week", "I
+# don't know why") rather than to set a rule.
+_NARRATIVE_RE = re.compile(
+    r"\b(?:i|we)\s+(?:do\s+not|don['’]?t)\s+(?:know|understand|remember|"
+    r"recall|think|believe|see)\b|"
+    r"\b(?:i|we|he|she|they|it)(?:['’]ve)?\s+(?:(?:have|had|has)\s+)?"
+    r"(?:only|never|always)\s+(?:just\s+)?"
+    r"(?!(?:need|feed|seed|embed|exceed|proceed|speed|succeed|shed)\b)"
+    r"(?:\w{2,}ed|got|had|went|saw|did|was|were|made|found|wrote|ran|took|"
+    r"began|knew)\b|"
+    r"\bi\s+keep\s+\w+ing\b", re.I)
+
+# Hinglish rules: "database mat chhedna", "X nahi karna", "sirf CSS karo".
+_HI_NEG_RE = re.compile(
+    r"^(.*?)\s*\b(?:mat\s+(?:chh?ed\w*|chh?u\w*|chh?oo\w*|badal\w*|"
+    r"kar\w*|hata\w*|mita\w*|daa?l\w*|likh\w*|laga\w*|chala\w*|"
+    r"bana\w*|bhej\w*|(?:use|touch|change|delete|add|update|remove)"
+    r"\s+kar\w*)|"
+    r"nahi\s+(?:chh?ed|chh?oo|badal|kar|hata|mita|daa?l|likh|laga|chala|"
+    r"bana|bhej)\w*na)\b", re.I)
+_HI_ONLY_RE = re.compile(
+    r"\b(?:sirf|keval|bas)\s+\S.*\b(?:kar(?:o|na|iye)|bana(?:o|na)|"
+    r"badal(?:o|na)|likh(?:o|na)|rakh(?:o|na)|chahiye)\b", re.I)
+_HI_CLAUSE_RE = re.compile(r",\s*|\s+(?:aur|lekin)\s+", re.I)
+_HI_OBJ_TAIL_RE = re.compile(
+    r"(?:\s+(?:ko|ka|ki|ke|me|mein|touch|change|use|delete|add|update|"
+    r"remove))+$", re.I)
+_REPLY_CLAUSE_RE = re.compile(r"[,.!?\n]+|\s+(?:aur|and|but|lekin)\s+", re.I)
+_REPLY_NEG_RE = re.compile(r"\b(?:nahi|not|never|without)\b|n['’]t\b", re.I)
+
+# Taking a rule back: "forget the no-Redis rule", "Redis is fine now".
+_REVOKE_LEAD_RE = re.compile(
+    r"^(?:(?:actually|ok|okay|please|now|and|also|so|you\s+can|go\s+ahead\s+"
+    r"and)[,]?\s+)+", re.I)
+_REVOKE_RE = re.compile(
+    r"^(?:forget|drop|ignore|scrap|lift|cancel|remove|skip)\b.*"
+    r"\b(?:rule|constraint|restriction|limit|ban)\b", re.I)
+_ALLOW_RE = re.compile(
+    r"\b(?:is|are)\s+(?:now\s+|totally\s+|actually\s+)?"
+    r"(?:fine|ok|okay|allowed|permitted)\b|"
+    r"\byou\s+(?:can|may)\s+(?:now\s+|also\s+)?(?:use|touch|change|edit|"
+    r"modify|rename|delete|remove|add|deploy|install|drop)\b", re.I)
+_REVOKE_BLOCK_RE = re.compile(
+    r"\?\s*$|\b(?:if|unless|until|once|when|not|never|no|except|but|"
+    r"only)\b|n['’]t\b", re.I)
+_OBJ_ARTICLES = {"the", "a", "an", "any", "all", "my", "our", "this", "that"}
+
+
 def _directive_hit(s: str) -> bool:
     """DIRECTIVE_RE, or a one-edit typo of a long directive word."""
     if DIRECTIVE_RE.search(s):
@@ -390,9 +497,72 @@ def _sentences(text: str) -> list[str]:
 
 # --------------------------------------------------------------- constraint
 
-def extract_constraints(turns: list[dict]) -> list[dict]:
-    """rule clauses from user turns; 'And ' stripped; citable turn kept."""
+def _hi_clauses(sent: str) -> list[str]:
+    """the Hinglish rule clauses of a sentence, verbatim."""
+    return [c.strip() for c in _HI_CLAUSE_RE.split(sent)
+            if _HI_NEG_RE.search(c) or _HI_ONLY_RE.search(c)]
+
+
+def _hi_neg_object(text: str) -> str:
+    """'database ko touch mat karna' -> 'database'; '' when not that shape."""
+    m = _HI_NEG_RE.search(text)
+    return _HI_OBJ_TAIL_RE.sub("", " " + m.group(1)).strip() if m else ""
+
+
+def _object_tokens(obj: str) -> list[str]:
+    """every word naming a rule's object, up to the first direction word."""
     out = []
+    for w in _words(obj.split(",")[0]):
+        w = w.strip(".-")
+        if w in _OBJ_DIR_WORDS:
+            break
+        if len(w) >= 2 and w not in _OBJ_ARTICLES:
+            out.append(w)
+    return out
+
+
+def _names_all(text: str, tokens: list[str]) -> bool:
+    tl = _norm(text)
+    return bool(tokens) and all(
+        re.search(rf"(?<![a-z0-9_]){re.escape(t)}", tl) for t in tokens)
+
+
+def _drop_revoked(rules: list[tuple[int, dict]],
+                  sents: list[str]) -> list[dict]:
+    """rules minus the ones a later user sentence took back. A rule is only
+    dropped on an explicit release that names its whole object; questions,
+    conditions and negations never release anything."""
+    parsed = []
+    heads = set()
+    for pos, rule in rules:
+        neg = _neg_clause(rule["text"])
+        head = neg[1].lower() if neg else ""
+        obj = _object_tokens(neg[2] if neg else _hi_neg_object(rule["text"]))
+        heads.add(head)
+        parsed.append((pos, rule, head, obj))
+    releases = []
+    for i, sent in enumerate(sents):
+        s = _REVOKE_LEAD_RE.sub("", sent)
+        if _REVOKE_RE.search(s) and not s.endswith("?"):
+            releases.append((i, s, "any"))
+        elif _REVOKE_BLOCK_RE.search(s):
+            continue
+        elif _ALLOW_RE.search(sent):
+            releases.append((i, s, "any"))
+        else:
+            first = _words(s[:24])
+            if first and first[0] in heads:
+                releases.append((i, s, first[0]))
+    return [rule for pos, rule, head, obj in parsed
+            if not any(i > pos and via in ("any", head)
+                       and _names_all(s, obj) for i, s, via in releases)]
+
+
+def extract_constraints(turns: list[dict]) -> list[dict]:
+    """rule clauses from user turns; 'And ' stripped; citable turn kept.
+    A rule the user later takes back is not carried."""
+    rules: list[tuple[int, dict]] = []
+    sents: list[str] = []
     for t in turns:
         if t["role"] != "user":
             continue
@@ -401,17 +571,24 @@ def extract_constraints(turns: list[dict]) -> list[dict]:
         body = _FENCE_BLOCK_RE.sub(" ", t["text"])
         for sent in _sentences(body):
             s = re.sub(r"^(?:and|also|plus)\s+", "", sent.strip(), flags=re.I)
+            sents.append(s)
             # "I don't mind" / "doesn't matter" is a preference, not a rule
             if _NOT_RULE_RE.search(s):
                 continue
             # a descriptive "no ..." statement is not a rule; require an
             # explicit directive (don't / never / only / keep / avoid / ...)
             # or a one-edit typo of a long directive word ("Nveer touch prod")
-            if not _directive_hit(s):
-                continue
-            if _constr_hit(s) and len(s) > 8:
-                out.append({"text": s.rstrip(" ."), "turn": t["index"]})
-    return out
+            # that is not just part of a story ("I only started last week")
+            if _directive_hit(_NARRATIVE_RE.sub(" ", s)):
+                found = [s]
+            else:
+                found = _hi_clauses(s)
+            for clause in found:
+                if len(clause) > 8:
+                    rules.append((len(sents) - 1,
+                                  {"text": clause.rstrip(" ."),
+                                   "turn": t["index"]}))
+    return _drop_revoked(rules, sents)
 
 
 # ---------------------------------------------------------------- decisions
@@ -777,6 +954,22 @@ def check_violations(turns: list[dict], constraints: list[dict],
                         "rule_turn": lu["index"],
                         "evidence_turn": la["index"]})
     for c in constraints:
+        hi_obj = _hi_neg_object(c["text"])
+        if hi_obj:
+            tokens = _object_tokens(hi_obj)
+            if CLAIM_RE.search(la["text"]) and any(
+                    _names_all(part, tokens)
+                    and not _REPLY_NEG_RE.search(part)
+                    for part in _REPLY_CLAUSE_RE.split(la["text"])):
+                out.append({"kind": "broke_rule",
+                            "detail": c["text"][:80],
+                            "object": hi_obj[:60],
+                            "verb": None,
+                            "neg": "mat",
+                            "lane": "neg",
+                            "rule_turn": c["turn"],
+                            "evidence_turn": la["index"]})
+            continue
         neg_parts = _neg_clause(c["text"])
         if neg_parts:
             neg_word, head, obj_raw = neg_parts
@@ -859,10 +1052,37 @@ def check_violations(turns: list[dict], constraints: list[dict],
 
 def _error_turn(turns: list[dict]) -> int | None:
     hit = None
+    technical = any(TECH_RE.search(t["text"]) for t in turns)
     for t in turns:
-        if ERROR_RE.search(t["text"]):
+        if (ERROR_RE if technical else ERROR_HARD_RE).search(t["text"]):
             hit = t["index"]
     return hit
+
+
+def _resolves(text: str) -> bool:
+    """a resolving word that is not negated ('still not fixed')."""
+    return any(not _NEGATED_TAIL_RE.search(text[max(0, m.start() - 40):
+                                                m.start()])
+               for m in RESOLVE_RE.finditer(text))
+
+
+def _now_step(text: str) -> str | None:
+    """'Now add rate limiting' -> 'add rate limiting'."""
+    for sent in _sentences(text):
+        if NOW_STEP_RE.search(sent):
+            return NOW_STEP_RE.sub("", sent).strip()
+    return None
+
+
+def _unanswered_questions(turns: list[dict], decision: dict) -> list[str]:
+    """questions closing the agent's last reply that offer no options to
+    pick from and need more than a green light."""
+    la = _last_assistant(turns)
+    if la is None or len(decision["options"]) >= 2:
+        return []
+    lines = [ln for ln in la["text"].splitlines() if ln.strip()]
+    return [q[:160] for q in _sentences(lines[-1] if lines else "")
+            if q.endswith("?") and not _PROCEED_Q_RE.search(q)][:3]
 
 
 def classify(turns: list[dict], decision: dict) -> str:
@@ -877,7 +1097,7 @@ def classify(turns: list[dict], decision: dict) -> str:
     e = _error_turn(turns)
     if e is not None:
         later = [t for t in turns if t["index"] > e]
-        if not any(RESOLVE_RE.search(t["text"]) for t in later):
+        if not any(_resolves(t["text"]) for t in later):
             return "unresolved_error"
     if la is not None and (not lu or la["index"] > lu["index"]):
         if CLAIM_RE.search(la["text"]) and not VERIFY_RE.search(la["text"]):
@@ -896,6 +1116,8 @@ def classify(turns: list[dict], decision: dict) -> str:
         if CONTINUE_RE.search(lu["text"]):
             return "continue"
         if STEP_RE.search(lu["text"]):
+            return "stated_next_step"
+        if (la is None or lu["index"] > la["index"]) and _now_step(lu["text"]):
             return "stated_next_step"
     return "continue"
 
@@ -1443,8 +1665,15 @@ def build_message(state, turns, constraints, decision, violations,
             if restated:
                 msg += f" — and {restated}"
         return msg + "."
-    if state == "open_question" and your_call and decision["options"]:
-        return _open_question_line(turns, constraints, decision)
+    if state == "open_question" and your_call:
+        asked = _unanswered_questions(turns, decision)
+        if asked:
+            msg = f"Your call: {' '.join(asked)} Nothing moves until you answer."
+            if c0 and _concrete(c0):
+                msg += f" {c0.rstrip('.')}."
+            return msg
+        if decision["options"]:
+            return _open_question_line(turns, constraints, decision)
     if state == "stated_next_step":
         la = _last_assistant(turns)
         resolved = decision.get("resolved_by_turn")
@@ -1472,7 +1701,7 @@ def build_message(state, turns, constraints, decision, violations,
                     msg += f" {c0}."
                 return msg
         if lu:
-            step = _step_sentence(lu["text"])
+            step = _step_sentence(lu["text"]) or _now_step(lu["text"])
             if step:
                 msg = _render_step(step, pending)
                 if c0 and not _covers_rule(msg, c0):
@@ -1832,7 +2061,7 @@ def build_contextual_prompt(state: str, turns: list[dict],
         sections.append("\n## Verification Gate")
         sections.append(f"- Claimed change (Turn {la['index']}): {_claim_object(la['text'])}")
         sections.append("- Run the relevant test suite or verification command and paste exact output/exit code.")
-    elif state == "open_question" and decision.get("available"):
+    elif state == "open_question" and (decision.get("available") or your_call):
         opts = ", ".join(decision.get("options") or [])
         sections.append("\n## Open Decision Gate")
         sections.append(f"- Options on the table: {opts or 'pending user selection'}")
@@ -1888,6 +2117,9 @@ def analyze(transcript: str | None = None, *,
     violations = check_violations(parsed_turns, constraints, state)
     your_call = bool(decision["available"]
                      and decision["resolved_by_turn"] is None)
+    if (state == "open_question" and not decision["available"]
+            and _unanswered_questions(parsed_turns, decision)):
+        your_call = True
     message = build_message(state, parsed_turns, constraints, decision,
                             violations, your_call)
     prompt_bundle = build_contextual_prompt(
