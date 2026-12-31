@@ -58,6 +58,37 @@
     "make sure"
   ],
   "generator": "tools/gen_js_rules.py",
+  "generic_heads": [
+    "add",
+    "alter",
+    "change",
+    "edit",
+    "fix",
+    "make",
+    "modify",
+    "move",
+    "touch",
+    "update",
+    "use",
+    "write"
+  ],
+  "generic_objects": [
+    "anything",
+    "code",
+    "else",
+    "everything",
+    "file",
+    "files",
+    "it",
+    "more",
+    "one",
+    "other",
+    "something",
+    "stuff",
+    "them",
+    "things",
+    "two"
+  ],
   "hash_alg": "sha256",
   "obj_articles": [
     "a",
@@ -331,6 +362,10 @@
       "flags": "i",
       "source": "\\b(never|don['’]?t|do not|must not|without|avoid)\\b"
     },
+    "_NOT_DONE_RE": {
+      "flags": "i",
+      "source": "(?:\\b(?:not|never)\\b|n['’]t\\b|\\bwithout\\s+(?:touching|changing|modifying|editing|altering|updating|renaming|removing|deleting|moving|adding|using)\\b)(?:(?!\\s(?:but|however|though)\\b|(?:,|\\sand)\\s+(?:(?:i|then|also|just)\\s+)*(?:\\w{2,}ed|rewrote|wrote|made|ran|did)\\b)(?:[^.;!?\\n]|\\.(?=\\w)))*|(?:(?!\\s(?:and|but)\\s)(?:[^.,;!?\\n]|\\.(?=\\w)))*\\b(?:untouched|unchanged|unmodified|intact)\\b"
+    },
     "_NOT_RULE_RE": {
       "flags": "i",
       "source": "\\b(?:i|we)\\s+don['’]?t\\s+(?:mind|care)\\b|\\b(?:it\\s+)?doesn['’]?t\\s+matter\\b|\\b(?:either\\s+way|up\\s+to\\s+you|no\\s+preference|whatever\\s+works)\\b"
@@ -444,7 +479,7 @@
     "developer",
     "tool"
   ],
-  "rules_hash": "3cffa48a80e48222aa2734b9c982a60b80893bc536529fcd2446bcf9a69e93d5",
+  "rules_hash": "a683fea14598bbf3a531744728cf53bc6471280c59df3f933673d2a7e4e7f62b",
   "schema": 1,
   "secret_patterns": [
     {

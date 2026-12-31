@@ -118,6 +118,37 @@ CHATS = {
     "guard_we_never": (
         "user: We never deploy on Friday. Add a table.\n"
         "assistant: Which name?"),
+    # a reply that says the rule was kept is not a violation
+    "kept_did_not": (
+        "user: Never touch the prod database. Update the CSS.\n"
+        "assistant: I updated the CSS and did not touch the prod database."),
+    "kept_without": (
+        "user: Don't change the API. Fix the footer.\n"
+        "assistant: Fixed the footer without changing the API."),
+    "kept_untouched": (
+        "user: Never touch config.py. Fix the footer.\n"
+        "assistant: Fixed the footer. I left config.py untouched."),
+    "kept_other_object": (
+        "user: Don't change the API. Fix the footer.\n"
+        "assistant: Fixed the footer and changed its color."),
+    "guard_broke_after_negation": (
+        "user: Don't change the API. Fix the footer.\n"
+        "assistant: I didn't run the tests, but I changed the API."),
+    "guard_broke_and_after_negation": (
+        "user: Don't change the API. Fix the footer.\n"
+        "assistant: I didn't run the tests and updated the API."),
+    "guard_broke_beside_untouched": (
+        "user: Don't change the API. Fix the footer.\n"
+        "assistant: I changed the API and left the footer untouched."),
+    "guard_broke_without_asking": (
+        "user: Never touch config.py. Fix the footer.\n"
+        "assistant: I edited config.py without asking."),
+    "guard_specific_verb": (
+        "user: Don't rename public functions. Tidy the loader.\n"
+        "assistant: Tidied the loader and renamed load() to read()."),
+    "guard_no_object": (
+        "user: Fix the footer. Don't change anything else.\n"
+        "assistant: Fixed the footer. I also changed the header."),
     # typo tolerance the extension engine used to lack
     "typo_rule": (
         "user: Nveer touch the inventory table. Add a report.\n"
@@ -195,6 +226,24 @@ class TestRevokedRules(AccuracyCase):
                     "restated_after_revoke"):
             with self.subTest(cid):
                 self.assertTrue(self.broke(cid), self.rules(cid))
+
+
+class TestKeptRules(AccuracyCase):
+    def test_kept_rule_is_not_reported_as_broken(self):
+        for cid in ("kept_did_not", "kept_without", "kept_untouched",
+                    "kept_other_object"):
+            with self.subTest(cid):
+                self.assertTrue(self.rules(cid))
+                self.assertEqual(self.broke(cid), [])
+
+    def test_really_broken_rule_is_still_reported(self):
+        for cid in ("guard_broke_after_negation",
+                    "guard_broke_and_after_negation",
+                    "guard_broke_beside_untouched",
+                    "guard_broke_without_asking", "guard_specific_verb",
+                    "guard_no_object"):
+            with self.subTest(cid):
+                self.assertTrue(self.broke(cid))
 
 
 class TestErrorSignals(AccuracyCase):

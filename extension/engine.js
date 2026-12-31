@@ -19,7 +19,7 @@
     "ERROR_HARD_RE", "TECH_RE", "_NEGATED_TAIL_RE", "NOW_STEP_RE",
     "_PROCEED_Q_RE", "_FENCE_BLOCK_RE", "_NOT_RULE_RE", "_NARRATIVE_RE",
     "_HI_NEG_RE", "_HI_ONLY_RE", "_HI_CLAUSE_RE", "_HI_OBJ_TAIL_RE",
-    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_REVOKE_RE",
+    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_NOT_DONE_RE", "_REVOKE_RE",
     "_ALLOW_RE", "_REVOKE_BLOCK_RE", "_ASK_TAIL_RE"
   ];
 
@@ -178,6 +178,8 @@
       optHeadStrip: new Set(doc.opt_head_strip || []),
       objDirWords: new Set(doc.obj_dir_words || []),
       objArticles: new Set(doc.obj_articles || []),
+      genericHeads: new Set(doc.generic_heads || []),
+      genericObjects: new Set(doc.generic_objects || []),
       typoDirectives: doc.typo_directives || [],
       optNameSkip: new Set(doc.opt_name_skip || []),
       whyReasons: doc.why_reasons,
@@ -867,15 +869,19 @@
         }
         obj = parts.slice(0, cut).join(" ").trim().replace(/[ .]+$/, "");
         let verb = head;
-        const match = cpLen(head) >= 4 ? typoMatch(la.text, head) : null;
-        const headHit = match !== null;
+        const done = replaceAll(R.patterns._NOT_DONE_RE, la.text, " ");
+        const match = cpLen(head) >= 4 ? typoMatch(done, head) : null;
+        let headHit = match !== null;
         if (match && match !== head && !match.startsWith(head)) {
           if (match.endsWith("ed") && match.length > 4) verb = match.slice(0, -2);
           else if (match.endsWith("d") && match.length > 3) verb = match.slice(0, -1);
         }
-        const objHit = Boolean(obj) &&
-          contentTokens(obj).some(w => typoMatch(la.text, w) !== null);
-        if (headHit || (R.patterns.GENERIC_ACTION_RE.test(la.text) && objHit)) {
+        const named = objectTokens(obj).filter(w => !R.genericObjects.has(w));
+        const content = contentTokens(obj);
+        const objHit = (content.length ? content : named)
+          .some(w => typoMatch(done, w) !== null);
+        if (R.genericHeads.has(head) && named.length && !objHit) headHit = false;
+        if (headHit || (R.patterns.GENERIC_ACTION_RE.test(done) && objHit)) {
           out.push({
             kind: "broke_rule",
             detail: cpSlice(c.text, 80),

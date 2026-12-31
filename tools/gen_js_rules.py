@@ -77,6 +77,7 @@ REQUIRED_PATTERNS = (
     "_REPLY_CLAUSE_RE",
     "_REPLY_NEG_RE",
     "_REVOKE_LEAD_RE",
+    "_NOT_DONE_RE",
     "_REVOKE_RE",
     "_ALLOW_RE",
     "_REVOKE_BLOCK_RE",
@@ -91,6 +92,8 @@ REQUIRED_CONSTANTS = (
     "_OPT_HEAD_STRIP",
     "_OBJ_DIR_WORDS",
     "_OBJ_ARTICLES",
+    "_GENERIC_HEADS",
+    "_GENERIC_OBJECTS",
     "_TYPO_DIRECTIVES",
     "_WHY_WHY",
     "_ALTS",
@@ -342,6 +345,8 @@ def extract_rules(mod) -> dict:
     opt_head_strip = sorted(set(_string_list(_require(mod, "_OPT_HEAD_STRIP"), "_OPT_HEAD_STRIP")))
     obj_dir_words = sorted(set(_string_list(_require(mod, "_OBJ_DIR_WORDS"), "_OBJ_DIR_WORDS")))
     obj_articles = sorted(_string_list(_require(mod, "_OBJ_ARTICLES"), "_OBJ_ARTICLES"))
+    generic_heads = sorted(_string_list(_require(mod, "_GENERIC_HEADS"), "_GENERIC_HEADS"))
+    generic_objects = sorted(_string_list(_require(mod, "_GENERIC_OBJECTS"), "_GENERIC_OBJECTS"))
     typo_directives = _string_list(_require(mod, "_TYPO_DIRECTIVES"), "_TYPO_DIRECTIVES")
     opt_name_skip = sorted(set(_string_list(_require(mod, "_OPT_NAME_SKIP"), "_OPT_NAME_SKIP")))
 
@@ -362,6 +367,8 @@ def extract_rules(mod) -> dict:
         "opt_head_strip": opt_head_strip,
         "obj_dir_words": obj_dir_words,
         "obj_articles": obj_articles,
+        "generic_heads": generic_heads,
+        "generic_objects": generic_objects,
         "typo_directives": typo_directives,
         "opt_name_skip": opt_name_skip,
         "why_reasons": why_reasons,

@@ -30,7 +30,11 @@ part of that tag; ships in the next commit/tag on `master`.
   - an agent question with no listed options is the user's call instead of
     `Continue.`; plain "Should I proceed?" still gets `Continue.`;
   - "I only started last week" and "I don't know why" are not rules;
-  - common Hinglish rules, errors and claims are recognised.
+  - common Hinglish rules, errors and claims are recognised;
+  - "did not touch X", "without changing X" and "X is untouched" are not
+    reported as breaking a rule about X;
+  - "changed its color" no longer breaks "don't change the API": a general
+    verb needs the rule's object in the reply.
 - The extension engine now matches Python on typo tolerance, fenced code,
   preferences and descriptive "no ..." sentences.
 

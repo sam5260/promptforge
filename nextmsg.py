@@ -435,6 +435,26 @@ _HI_OBJ_TAIL_RE = re.compile(
 _REPLY_CLAUSE_RE = re.compile(r"[,.!?\n]+|\s+(?:aur|and|but|lekin)\s+", re.I)
 _REPLY_NEG_RE = re.compile(r"\b(?:nahi|not|never|without)\b|n['’]t\b", re.I)
 
+# The part of a reply that says something was NOT done: "did not touch X",
+# "without changing X", "X is untouched". A new action after but / and / a
+# comma ends the span, so "didn't run the tests, but changed X" still counts.
+_NOT_DONE_RE = re.compile(
+    r"(?:\b(?:not|never)\b|n['’]t\b|\bwithout\s+(?:touching|changing|"
+    r"modifying|editing|altering|updating|renaming|removing|deleting|moving|"
+    r"adding|using)\b)"
+    r"(?:(?!\s(?:but|however|though)\b|(?:,|\sand)\s+(?:(?:i|then|also|just)\s+)*"
+    r"(?:\w{2,}ed|rewrote|wrote|made|ran|did)\b)(?:[^.;!?\n]|\.(?=\w)))*|"
+    r"(?:(?!\s(?:and|but)\s)(?:[^.,;!?\n]|\.(?=\w)))*"
+    r"\b(?:untouched|unchanged|unmodified|intact)\b", re.I)
+
+# Verbs so general that they only break a rule when its object is named too:
+# "changed its color" says nothing about "don't change the API".
+_GENERIC_HEADS = {"touch", "change", "modify", "update", "edit", "alter",
+                  "add", "make", "move", "use", "fix", "write"}
+_GENERIC_OBJECTS = {"anything", "everything", "something", "else", "it",
+                    "them", "things", "stuff", "other", "more", "code",
+                    "files", "file", "one", "two"}
+
 # Taking a rule back: "forget the no-Redis rule", "Redis is fine now".
 _REVOKE_LEAD_RE = re.compile(
     r"^(?:(?:actually|ok|okay|please|now|and|also|so|you\s+can|go\s+ahead\s+"
@@ -986,17 +1006,21 @@ def check_violations(turns: list[dict], constraints: list[dict],
             # verb and object are matched against the reply within one
             # edit — the user may have transposed letters ("ivnent")
             verb = head
-            match = _typo_match(la["text"], head) if len(head) >= 4 else None
+            done = _NOT_DONE_RE.sub(" ", la["text"])
+            match = _typo_match(done, head) if len(head) >= 4 else None
             head_hit = match is not None
             if match and match != head and not match.startswith(head):
                 if match.endswith("ed") and len(match) > 4:
                     verb = match[:-2]
                 elif match.endswith("d") and len(match) > 3:
                     verb = match[:-1]
-            obj_hit = bool(obj) and any(_typo_hit(la["text"], w)
-                                        for w in _content(obj))
-            if head_hit or (GENERIC_ACTION_RE.search(la["text"])
-                            and obj_hit):
+            named = [w for w in _object_tokens(obj)
+                     if w not in _GENERIC_OBJECTS]
+            obj_hit = any(_typo_hit(done, w)
+                          for w in _content(obj) or named)
+            if head in _GENERIC_HEADS and named and not obj_hit:
+                head_hit = False
+            if head_hit or (GENERIC_ACTION_RE.search(done) and obj_hit):
                 out.append({"kind": "broke_rule",
                             "detail": c["text"][:80],
                             "object": obj.split(",")[0][:60]
