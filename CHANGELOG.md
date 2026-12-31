@@ -35,6 +35,8 @@ part of that tag; ships in the next commit/tag on `master`.
     reported as breaking a rule about X;
   - "changed its color" no longer breaks "don't change the API": a general
     verb needs the rule's object in the reply.
+- `/api/next` ignores `use_brain` for extension requests, as `/api/compile`
+  already did, so learned preferences never reach extension output.
 - The extension engine now matches Python on typo tolerance, fenced code,
   preferences and descriptive "no ..." sentences.
 

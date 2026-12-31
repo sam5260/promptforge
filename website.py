@@ -422,7 +422,7 @@ def make_handler(root=None):
                     else:
                         body = {}
                     query = parse_qs(parsed.query)
-                    if (path == "/api/compile" and
+                    if (path in ("/api/compile", "/api/next") and
                             (self.headers.get("X-PromptForge-Client") or "")
                             .strip().lower() == "mv3-extension"):
                         # extension contract: stateless analysis only;

@@ -224,7 +224,7 @@ The brain serves the **builder** today. The `nextmsg.py` CLI calls
 `analyze()` with the default `use_brain=False`, so a CLI run never reads
 `brain.db`. The `use_brain` parameter exists on `nextmsg.analyze()` and is
 passed through to the builder's `forge.compile_prompt` when an API caller
-turns it on (the dev extension's localhost bridge sends `use_brain: true`);
+turns it on; requests from the extension always run with it off.
 Brain/state for the next-message engine itself is planned, not connected.
 The packaged offline extension engine reads no database. `brain.db` is local
 state and never ships in a release.

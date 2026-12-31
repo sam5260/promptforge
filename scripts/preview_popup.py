@@ -59,7 +59,7 @@ def render_filled(card: dict, platform: str = "claude.ai",
 
     state = card.get("state", "continue").replace("_", " ").upper()
     if engine == "local":
-        pill_cls, pill_txt = "engine-pill live", "python + brain.db"
+        pill_cls, pill_txt = "engine-pill live", "local python"
     else:
         pill_cls, pill_txt = "engine-pill", "offline engine"
     src = src.replace('<span class="engine-pill" id="engine-pill">standby</span>',
