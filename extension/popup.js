@@ -26,7 +26,7 @@ function renderCard(card, platform) {
 
   const pill = $("engine-pill");
   if (card.engine_source === "local_python") {
-    pill.textContent = "python + brain.db";
+    pill.textContent = "local python";
     pill.classList.add("live");
   } else {
     pill.textContent = "offline engine";

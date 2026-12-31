@@ -50,7 +50,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
               turns: (Array.isArray(msg.turns) && msg.turns.length) ? msg.turns : null,
               transcript: msg.transcript || "",
               platform: msg.platform || "web",
-              use_brain: true
+              use_brain: false
             })
           });
           const data = await resp.json();

@@ -893,6 +893,29 @@ class WebsiteCase(unittest.TestCase):
                 self.assertNotIn("never use eval", json.dumps(j))
         brain.reset()
 
+    def test_extension_next_cannot_use_learned_brain(self):
+        """The same contract on /api/next; the web UI may still opt in."""
+        brain.reset()
+        for _ in range(4):
+            brain.record("constraint_added", "cyber.web",
+                         "always include MARKER-XYZ",
+                         "always include MARKER-XYZ")
+        body = {"transcript": "user: new task: pentest the web application "
+                              "https://staging.example.com/login, test for "
+                              "sqli and xss", "use_brain": True}
+        try:
+            st, j, _h = self.request("POST", "/api/next", dict(body))
+            self.assertEqual(st, 200)
+            self.assertIn("MARKER-XYZ", json.dumps(j))
+            st, j, _h = self.request(
+                "POST", "/api/next", dict(body),
+                headers={"Origin": self.EXT,
+                         "X-PromptForge-Client": "mv3-extension"})
+            self.assertEqual(st, 200)
+            self.assertNotIn("MARKER-XYZ", json.dumps(j))
+        finally:
+            brain.reset()
+
     def test_brain_export_never_returns_learned_secret(self):
         """BUG-06: GET /api/brain?action=export exposes learned secrets."""
         brain.reset()
