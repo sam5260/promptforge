@@ -76,7 +76,8 @@ async function main() {
   }));
 }
 
-main().then(() => process.exit(0)).catch(err => {
+// no process.exit() here: it drops piped output past 64 KB on Linux
+main().catch(err => {
   process.stderr.write("[public-parity] FAIL: " +
     (err && err.stack ? err.stack : String(err)) + "\n");
   process.exit(1);
