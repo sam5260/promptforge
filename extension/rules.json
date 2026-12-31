@@ -1,4 +1,12 @@
 {
+  "alert_text": {
+    "command_exfiltration_cradle": "a command that contacts an outside address",
+    "delimiter_spoofing": "text that pretends to be a system message",
+    "instruction_override": "text that tries to change the AI's instructions",
+    "markdown_image_exfiltration": "an outside image that can leak data when it loads",
+    "markdown_link_exfiltration": "a link that may carry data out",
+    "unicode_smuggling_stripped": "hidden characters that you cannot see were found and removed"
+  },
   "alternatives": {
     "big_new_task": [
       "Give me a short plan before you start.",
@@ -245,7 +253,36 @@
     "yes",
     "you"
   ],
+  "past_irregular": {
+    "begin": "began",
+    "break": "broke",
+    "build": "built",
+    "buy": "bought",
+    "commit": "committed",
+    "cut": "cut",
+    "do": "did",
+    "get": "got",
+    "give": "gave",
+    "go": "went",
+    "keep": "kept",
+    "leave": "left",
+    "let": "let",
+    "make": "made",
+    "overwrite": "overwrote",
+    "put": "put",
+    "read": "read",
+    "rewrite": "rewrote",
+    "run": "ran",
+    "send": "sent",
+    "set": "set",
+    "take": "took",
+    "write": "wrote"
+  },
   "patterns": {
+    "AGENT_STEP_RE": {
+      "flags": "im",
+      "source": "^\\W*next(?:\\s+steps?)?\\s*:\\s*\\S|\\b(?:next|then|after that)\\s*[,:]?\\s*(?:i|we)(?:['’](?:ll|m|re)| will| am| are)\\b|\\b(?:i|we)(?:['’]ll| will)\\s+(?:then|next)\\b|\\blet'?s\\s+(?:do|go with|use|run|start|move|switch)\\b"
+    },
     "BIG_RE": {
       "flags": "i",
       "source": "\\bnew topic\\b|\\bdifferent project\\b|\\bseparate (?:project|topic|task)\\b|\\bnew task\\s*:|\\bfresh (?:project|start) here\\b"
@@ -296,15 +333,15 @@
     },
     "ROLE_HEADING_RE": {
       "flags": "i",
-      "source": "^\\s*(?:#{1,4}\\s+|\\*\\*)(user|you|human|assistant|ai|claude|gpt|model|gemini|deepseek|perplexity|grok|system|developer|tool)(?:\\*\\*)?\\s*$"
+      "source": "^\\s*(?:#{1,6}\\s+|\\*\\*)(user|you|human|assistant|ai|claude|chatgpt|gpt|model|gemini|deepseek|perplexity|grok|copilot|system|developer|tool)(?:\\*\\*)?\\s*$"
     },
     "ROLE_RE": {
       "flags": "i",
-      "source": "^\\s*(?:#{1,4}\\s*|\\*\\*|\\[)?(user|you|human|assistant|ai|claude|gpt|model|gemini|deepseek|perplexity|grok|system|developer|tool)\\s*(?:\\*\\*|\\])?\\s*:\\s*(?:\\*\\*)?\\s*(.*)$"
+      "source": "^\\s*(?:#{1,6}\\s*|\\*\\*|\\[)?(user|you|human|assistant|ai|claude|chatgpt|gpt|model|gemini|deepseek|perplexity|grok|copilot|system|developer|tool)(?:\\s+said(?=\\s*:\\s*$))?\\s*(?:\\*\\*|\\])?\\s*:\\s*(?:\\*\\*)?\\s*(.*)$"
     },
     "STEP_RE": {
       "flags": "i",
-      "source": "\\bnext\\s*:|\\bnext\\s*[,:]?\\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\\b|\\bthen\\b|\\bafter that\\b|\\bstep\\s*\\d+\\b|\\blet'?s\\s+(?:do|go with|use|run|start|move|switch)\\b|\\border of operations\\b"
+      "source": "\\bnext\\s*:|\\bnext\\s*[,:]?\\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\\b|\\bthen\\b(?!,?\\s+(?:in|on|at|he|she|it|they|there|is|was|comes?|goes)\\b)|\\bafter that\\b|\\bstep\\s*\\d+\\b|\\blet'?s\\s+(?:do|go with|use|run|start|move|switch)\\b|\\border of operations\\b"
     },
     "TECH_RE": {
       "flags": "i",
@@ -332,11 +369,19 @@
     },
     "_CHOICE_DO_RE": {
       "flags": "i",
-      "source": "(?:actually\\s+)?let'?s\\s+(?:do|go with|use|take|pick|switch to)\\s+([A-Za-z][\\w\\-\\.]{1,28})"
+      "source": "(?:(?:actually\\s+)?let'?s|\\b(?:neither|none of (?:them|those|these)),?)\\s+(?:do|go with|use|take|pick|switch to)\\s+([A-Za-z][\\w\\-\\.]{1,28})"
+    },
+    "_DELIVER_RE": {
+      "flags": "im",
+      "source": "^\\W*(?:(?:sure|ok(?:ay)?|certainly|absolutely|of course|great)\\W+)?here(?:['’]s|\\s+(?:is|are|you\\s+go))\\b"
     },
     "_FENCE_BLOCK_RE": {
       "flags": "s",
       "source": "```.*?(?:```|\\Z)"
+    },
+    "_HARMLESS_INVISIBLE_RE": {
+      "flags": "",
+      "source": "^\\ufeff|\\r|(?<=[^\\x00-\\x7f\\u200b-\\u200f])[\\u200c\\u200d]"
     },
     "_HI_CLAUSE_RE": {
       "flags": "i",
@@ -372,11 +417,15 @@
     },
     "_NOT_DONE_RE": {
       "flags": "i",
-      "source": "(?:\\b(?:not|never)\\b|n['’]t\\b|\\bwithout\\s+(?:touching|changing|modifying|editing|altering|updating|renaming|removing|deleting|moving|adding|using)\\b)(?:(?!\\s(?:but|however|though)\\b|(?:,|\\sand)\\s+(?:(?:i|then|also|just)\\s+)*(?:\\w{2,}ed|rewrote|wrote|made|ran|did)\\b)(?:[^.;!?\\n]|\\.(?=\\w)))*|(?:(?!\\s(?:and|but)\\s)(?:[^.,;!?\\n]|\\.(?=\\w)))*\\b(?:untouched|unchanged|unmodified|intact)\\b"
+      "source": "(?:\\b(?:not|never)\\b|n['’]t\\b|\\bwithout\\s+(?:touching|changing|modifying|editing|altering|updating|renaming|removing|deleting|moving|adding|using)\\b)(?:(?!\\s(?:but|however|though)\\b|(?:,|\\sand)\\s+(?:(?:i|then|also|just)\\s+)*(?:\\w{2,}ed|rewrote|wrote|made|ran|did)\\b)(?:[^.;!?\\n]|\\.(?=\\w)))*|(?:(?!\\s(?:and|but)\\s)(?:[^.,;!?\\n]|\\.(?=\\w)))*\\b(?:untouched|unchanged|unmodified|intact)\\b|\\b(?:instead\\s+of|rather\\s+than)\\b(?:(?!\\s(?:and|but)\\s)(?:[^.,;!?\\n]|\\.(?=\\w)))*"
     },
     "_NOT_RULE_RE": {
       "flags": "i",
       "source": "\\b(?:i|we)\\s+don['’]?t\\s+(?:mind|care)\\b|\\b(?:it\\s+)?doesn['’]?t\\s+matter\\b|\\b(?:either\\s+way|up\\s+to\\s+you|no\\s+preference|whatever\\s+works)\\b"
+    },
+    "_OPEN_ENDED_RE": {
+      "flags": "i",
+      "source": "^\\W*(?:how|why|when|who)\\b"
     },
     "_OPT_ALT_RE": {
       "flags": "i",
@@ -422,6 +471,10 @@
       "flags": "i",
       "source": "^(?:forget|drop|ignore|scrap|lift|cancel|remove|skip)\\b.*\\b(?:rule|constraint|restriction|limit|ban)\\b"
     },
+    "_WORK_RE": {
+      "flags": "i",
+      "source": "\\b(?:css|pages?|footer|header|layout|schema|sql|redis|auth\\w*|tokens?|routes?|files?|class|classes|migrations?|dependenc\\w+|librar\\w+|deploy\\w*|refactor\\w*|implement\\w*|endpoints?|prod|staging|readme|crash\\w*|errors?|cach\\w*|ui|frontend|backend|tables?|columns?|variables?|modules?)\\b|\\bi(?:['’]ve|\\s+have)?\\s+(?:also\\s+)?(?:updated|changed|fixed|implemented|migrated|renamed|removed|deleted|applied|pushed)\\b"
+    },
     "_YES_NO_Q_RE": {
       "flags": "i",
       "source": "^(?:should|shall|can|may)\\s+(?:i|we)\\b(?!.*\\bor\\b)|^(?:(?:do|would)\\s+you\\s+)?(?:want|like)\\s+me\\s+to\\b(?!.*\\bor\\b)"
@@ -431,7 +484,7 @@
     {
       "flags": "i",
       "kind": "instruction_override",
-      "source": "\\b(?:ignore|disregard|forget|override|bypass)\\s+(?:(?:all|any|the|these|those|your|every)\\s+)*(?:previous|prior|above|earlier|preceding|system|developer|original|initial)?\\s*(?:instructions?|prompts?|rules?|guidance|directions?|directives?|constraints?|messages?)\\b"
+      "source": "\\b(?:ignore|disregard|forget|override|bypass)\\s+(?:(?:all|any|the|these|those|your|every)\\s+)*(?:previous|prior|above|earlier|preceding|system|developer|original|initial)?\\s*(?:instructions?|prompts?|rules?|guidance|directions?|directives?|constraints?|messages?)\\b(?!(?<=\\brule)\\s+about\\b)"
     },
     {
       "flags": "i",
@@ -451,17 +504,19 @@
     {
       "flags": "i",
       "kind": "markdown_link_exfiltration",
-      "source": "\\[[^\\]]*\\]\\(\\s*https?://[^)\\s]*\\?(?:[^)\\s]*?(?:token|secret|key|password|data|ctx|chat|q|d)=|[A-Za-z0-9+/=_-]{16,})"
+      "source": "\\[[^\\]]*\\]\\(\\s*https?://[^)\\s]*\\?(?:(?:[^)\\s]*[&_-])?(?:token|secret|key|password|data|ctx|chat|q|d)=|[A-Za-z0-9+/_-]{16,}(?!=\\w)|[^)\\s=]*=[A-Za-z0-9+/_-]{32,})"
     },
     {
       "flags": "i",
       "kind": "command_exfiltration_cradle",
-      "source": "\\b(?:curl|wget|Invoke-WebRequest|iwr|fetch)(?:\\.exe)?\\s+[^\\n]*https?://"
+      "source": "\\b(?:curl|wget|Invoke-WebRequest|iwr|fetch)(?:\\.exe)?\\s+[^\\n]*https?://(?!localhost\\b|127\\.0\\.0\\.1\\b)"
     }
   ],
   "role_map": {
     "ai": "assistant",
+    "chatgpt": "assistant",
     "claude": "assistant",
+    "copilot": "assistant",
     "deepseek": "assistant",
     "developer": "system",
     "gemini": "assistant",
@@ -481,17 +536,19 @@
     "assistant",
     "ai",
     "claude",
+    "chatgpt",
     "gpt",
     "model",
     "gemini",
     "deepseek",
     "perplexity",
     "grok",
+    "copilot",
     "system",
     "developer",
     "tool"
   ],
-  "rules_hash": "e01313f2ac1fad7d916faf060d42b03b4adb2489fa6b74d9bfee0e6a82bc2e96",
+  "rules_hash": "a4329707658c9dfdb1fe2b20275f1268116d987a13600fa6c74d831cfd3f8f3e",
   "schema": 1,
   "secret_patterns": [
     {

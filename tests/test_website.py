@@ -308,6 +308,28 @@ class TestSecurity(ServerCase):
         finally:
             conn.close()
 
+    def test_wrong_types_are_bad_requests(self):
+        for path, body in (
+                ("/api/parse", {"text": 5}),
+                ("/api/check", {"text": ["x"]}),
+                ("/api/compile", {"text": "hi", "spec": []}),
+                ("/api/compare", {"a": {}, "b": "x"}),
+                ("/api/fix", {"text": "x", "slots": "no"}),
+                ("/api/ensemble", {"text": "x", "attempts": []}),
+                ("/api/brain/action", {"action": "forget", "id": {}})):
+            with self.subTest(path=path, body=body):
+                self.assertEqual(self.req(path, body)[0], 400)
+
+    def test_save_cannot_reach_protected_dirs_by_spelling(self):
+        for path in ("specs./x.json", "specs /x.json", "out/../specs/x.json",
+                     "SPECS/x.json", "out/a.py:x.txt"):
+            with self.subTest(path):
+                st, _ = self.req("/api/save", {"path": path, "text": "x"})
+                self.assertEqual(st, 403)
+
+    def test_busy_port_is_reported(self):
+        self.assertEqual(website.run(self.port, open_browser=False), 1)
+
     def test_body_cap_413(self):
         old = website.MAX_BODY
         website.MAX_BODY = 64

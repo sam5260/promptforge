@@ -12,6 +12,7 @@ forge.py functions directly (no logic duplication).
 import argparse
 import difflib
 import json
+import os
 import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,6 +42,11 @@ MIME = {".html": "text/html; charset=utf-8",
         ".svg": "image/svg+xml",
         ".png": "image/png",
         ".ico": "image/x-icon"}
+
+
+# body fields that are always text; anything else in them is a bad request
+TEXT_FIELDS = ("text", "a", "b", "field", "spec", "mode", "generated",
+               "corrected", "path", "transcript", "action")
 
 
 class ApiError(Exception):
@@ -76,6 +82,15 @@ def _as_of_or_400(value):
         raise ApiError(400, f"[!] bad as_of — expected YYYY-MM-DD: "
                             f"{value!r}") from exc
     return value
+
+
+def _int_or_400(value, name, default):
+    if value in (None, ""):
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ApiError(400, f"[!] {name} must be a whole number") from exc
 
 
 def spec_or_400(field):
@@ -168,7 +183,7 @@ def api_fix(query, body):
     text = body.get("text") or ""
     if not text.strip():
         raise ApiError(400, "[!] empty prompt — paste text or load a file")
-    values, warnings = forge.slot_values(spec, body.get("slots") or {},
+    values, warnings = forge.slot_values(spec, _slots_or_400(body.get("slots")),
                                          missing_ok=True)
     before = forge.judge(spec, text)
     fixed, rep = forge.fix_prompt(spec, text, values)
@@ -199,7 +214,7 @@ def api_merge(query, body):
     ta, tb = body.get("a") or "", body.get("b") or ""
     if not ta.strip() or not tb.strip():
         raise ApiError(400, "[!] both prompts are required")
-    values, warnings = forge.slot_values(spec, body.get("slots") or {},
+    values, warnings = forge.slot_values(spec, _slots_or_400(body.get("slots")),
                                          missing_ok=True)
     merged, meta = forge.merge_prompts(spec, ta, tb, values)
     ra, rb, rm = forge.judge(spec, ta), forge.judge(spec, tb), forge.judge(spec, merged)
@@ -212,17 +227,14 @@ def api_ensemble(query, body):
     text = body.get("text") or ""
     if not text.strip():
         raise ApiError(400, "[!] empty prompt — paste text or load a file")
-    attempts = body.get("attempts")
-    attempts = 12 if attempts in (None, "") else int(attempts)
-    top = body.get("top")
-    top = 3 if top in (None, "") else int(top)
+    attempts = _int_or_400(body.get("attempts"), "attempts", 12)
+    top = _int_or_400(body.get("top"), "top", 3)
     if attempts < 1 or attempts > MAX_ENSEMBLE_ATTEMPTS:
         raise ApiError(400, f"[!] attempts must be between 1 and {MAX_ENSEMBLE_ATTEMPTS}")
     if top < 1 or top > MAX_ENSEMBLE_TOP:
         raise ApiError(400, f"[!] --top must be between 1 and {MAX_ENSEMBLE_TOP}")
-    seed = body.get("seed")
-    seed = int(seed) if seed not in (None, "") else None
-    values, warnings = forge.slot_values(spec, body.get("slots") or {},
+    seed = _int_or_400(body.get("seed"), "seed", None)
+    values, warnings = forge.slot_values(spec, _slots_or_400(body.get("slots")),
                                          missing_ok=True)
     ranked, log = forge.ensemble(spec, text, values, attempts=attempts,
                                  seed=seed, topk=top)
@@ -255,7 +267,11 @@ def api_save(query, body):
     if target == ROOT or target.is_dir():
         raise ApiError(400, "[!] path must be a file inside the project")
     # Block root-level overwrites, protected system directories, dotfiles, and executable extensions
-    parts = Path(rel).parts
+    # Judge the path that will really be written: on Windows "specs." and
+    # "specs " open specs, and "a.py:x.txt" writes a stream of a.py.
+    if ":" in rel:
+        raise ApiError(403, "[!] ':' is not allowed in a file path")
+    parts = [p.rstrip(". ") or p for p in target.relative_to(ROOT).parts]
     if len(parts) < 2:
         raise ApiError(403, "[!] saving directly in project root is forbidden — use a subfolder like prompts/ or out/")
     if parts[0].lower() in DENIED_SAVE_DIRS:
@@ -322,7 +338,7 @@ def api_brain(query, body):
 def api_brain_post(query, body):
     action = body.get("action") or ""
     if action == "forget":
-        pid = int(body.get("id") or 0)
+        pid = _int_or_400(body.get("id"), "id", 0)
         return ok({"removed": brain.forget(pid), "status": brain.status()})
     if action == "reset":
         if body.get("yes") is not True:
@@ -419,6 +435,9 @@ def make_handler(root=None):
                         body = json.loads(raw.decode("utf-8") or "{}")
                         if not isinstance(body, dict):
                             raise ApiError(400, "[!] JSON object expected")
+                        for name in TEXT_FIELDS:
+                            if not isinstance(body.get(name), (str, type(None))):
+                                raise ApiError(400, f"[!] {name} must be a string")
                     else:
                         body = {}
                     query = parse_qs(parsed.query)
@@ -535,11 +554,23 @@ def make_handler(root=None):
     return Handler
 
 
+class LocalServer(ThreadingHTTPServer):
+    # Windows would let a second copy listen on the same port in silence
+    allow_reuse_address = os.name != "nt"
+
+
 def run(port: int, open_browser: bool = True) -> int:
     if not (WEB_DIR / "index.html").is_file():
         print(f"[!] missing {WEB_DIR / 'index.html'}", file=sys.stderr)
         return 1
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler())
+    try:
+        server = LocalServer(("127.0.0.1", port), make_handler())
+    except (OSError, OverflowError) as exc:
+        print(f"[!] cannot use port {port}: {exc}\n"
+              f"    PromptForge may already be running — open "
+              f"http://127.0.0.1:{port}/ or start with --port 8766",
+              file=sys.stderr)
+        return 1
     url = f"http://127.0.0.1:{port}/"
     print(f"[+] PromptForge website  {url}   (Ctrl+C to stop)", flush=True)
     if open_browser:

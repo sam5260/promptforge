@@ -29,6 +29,16 @@ function useText(text) {
   $("out-box").focus();
 }
 
+// An old result must not stay on screen: it could be inserted into another chat.
+function startReading(status) {
+  currentCard = null;
+  $("result-area").hidden = true;
+  $("err").textContent = "";
+  $("status").textContent = status;
+}
+
+const countMessages = n => `${n || 0} ${n === 1 ? "message" : "messages"}`;
+
 function renderCard(card, platform) {
   currentCard = card;
   $("result-area").hidden = false;
@@ -66,7 +76,7 @@ function renderCard(card, platform) {
   $("cons-list").innerHTML = rules.map(r => `<li>${esc(r)}</li>`).join("");
 
   $("b-state").textContent = (card.state || "continue").replace(/_/g, " ");
-  $("b-turns").textContent = `${card.turn_count || 0} messages`;
+  $("b-turns").textContent = countMessages(card.turn_count);
   $("b-platform").textContent = platform || card.platform || "chat";
   $("engine-pill").textContent =
     card.engine_source === "local_python" ? "local python" : "offline engine";
@@ -81,8 +91,7 @@ async function getActiveTab() {
 }
 
 async function analyzeFromActiveTab() {
-  $("err").textContent = "";
-  $("status").textContent = "Reading this chat…";
+  startReading("Reading this chat…");
   try {
     const tab = await getActiveTab();
     if (!tab || !tab.id) throw new Error("No active browser tab found.");
@@ -114,7 +123,7 @@ async function analyzeFromActiveTab() {
 
     if (!res || !res.ok) throw new Error(res?.error || "Analysis failed");
     renderCard(res.card, scraped.platform);
-    $("status").textContent = `Read ${res.card.turn_count} messages. Nothing left your computer.`;
+    $("status").textContent = `Read ${countMessages(res.card.turn_count)}. Nothing left your computer.`;
   } catch (e) {
     $("status").textContent = "";
     $("err").textContent = e.message;
@@ -122,26 +131,27 @@ async function analyzeFromActiveTab() {
 }
 
 async function analyzeFromManualPaste() {
-  $("err").textContent = "";
   const text = $("manual-tx").value.trim();
   if (!text) {
     $("manual-drawer").open = true;
     $("err").textContent = "Paste a chat in the box first.";
     return;
   }
-  $("status").textContent = "Working it out…";
-  const res = await chrome.runtime.sendMessage({
-    type: "PF_ANALYZE",
-    turns: null,
-    transcript: text,
-    platform: "manual"
-  });
-  if (!res || !res.ok) {
-    $("err").textContent = (res?.error || "Analysis failed");
-    return;
+  startReading("Working it out…");
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "PF_ANALYZE",
+      turns: null,
+      transcript: text,
+      platform: "manual"
+    });
+    if (!res || !res.ok) throw new Error(res?.error || "Analysis failed");
+    renderCard(res.card, "pasted");
+    $("status").textContent = `Read ${countMessages(res.card.turn_count)}. Nothing left your computer.`;
+  } catch (e) {
+    $("status").textContent = "";
+    $("err").textContent = e.message;
   }
-  renderCard(res.card, "pasted");
-  $("status").textContent = `Read ${res.card.turn_count} messages. Nothing left your computer.`;
 }
 
 $("scan-btn").onclick = analyzeFromActiveTab;

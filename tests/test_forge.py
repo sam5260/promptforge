@@ -61,6 +61,21 @@ probe words go here in prose form only.
 """
 
 
+class TestUnreadableInput(unittest.TestCase):
+    def test_folder_or_missing_file_is_a_short_message(self):
+        nextmsg_cli = str(Path(FORGE).parent / "nextmsg.py")
+        for cmd in ([PY, FORGE, "check", "cyber.web", "specs"],
+                    [PY, nextmsg_cli, "specs"],
+                    [PY, nextmsg_cli, "no-such-file.txt"]):
+            with self.subTest(cmd[1:]):
+                proc = subprocess.run(cmd, capture_output=True, text=True,
+                                      encoding="utf-8",
+                                      cwd=str(Path(FORGE).parent))
+                self.assertNotEqual(proc.returncode, 0)
+                self.assertNotIn("Traceback", proc.stderr)
+                self.assertIn("[!]", proc.stderr)
+
+
 class TestDiscrimination(unittest.TestCase):
     """the judge must never again grade a cake recipe 100%"""
 

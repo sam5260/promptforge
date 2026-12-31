@@ -1445,7 +1445,7 @@ def main(argv=None):
     except KeyError as exc:
         print(f"[!] {exc.args[0]}", file=sys.stderr)
         return EXIT_VALIDATION
-    except (FileNotFoundError, FileExistsError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         print(f"[!] {exc}", file=sys.stderr)
         return EXIT_VALIDATION
 

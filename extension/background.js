@@ -42,6 +42,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         try {
           const resp = await fetch(LOCAL_API, {
             method: "POST",
+            signal: AbortSignal.timeout(5000),
             headers: {
               "Content-Type": "application/json",
               "X-PromptForge-Client": "mv3-extension"
@@ -54,7 +55,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             })
           });
           const data = await resp.json();
-          if (resp.ok && data && data.ok && data.card) {
+          // an older server has no summary; the popup needs one
+          if (resp.ok && data && data.ok && data.card && data.card.summary) {
             data.card.engine_source = "local_python";
             sendResponse({ ok: true, card: data.card });
             return;
