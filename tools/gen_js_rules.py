@@ -77,6 +77,7 @@ REQUIRED_PATTERNS = (
     "_REPLY_CLAUSE_RE",
     "_REPLY_NEG_RE",
     "_REVOKE_LEAD_RE",
+    "_YES_NO_Q_RE",
     "_NOT_DONE_RE",
     "_REVOKE_RE",
     "_ALLOW_RE",
@@ -97,6 +98,8 @@ REQUIRED_CONSTANTS = (
     "_TYPO_DIRECTIVES",
     "_WHY_WHY",
     "_ALTS",
+    "_SUMMARY",
+    "_FACT_LABELS",
     "_PROMPT_INJECTION_PATS",
     "_SECRET_PATS",
     "classify",
@@ -340,6 +343,10 @@ def extract_rules(mod) -> dict:
     for k in sorted(alts_raw):
         alternatives[str(k)] = _string_list(alts_raw[k], f"_ALTS[{k!r}]")
 
+    summary = {k: _string_list(v, f"_SUMMARY[{k!r}]")
+               for k, v in sorted(_require(mod, "_SUMMARY").items())}
+    fact_labels = dict(sorted(_require(mod, "_FACT_LABELS").items()))
+
     ask_verbs = _string_list(_require(mod, "ASK_VERBS"), "ASK_VERBS")
     weak_words = sorted(set(_string_list(_require(mod, "_WEAK"), "_WEAK")))
     opt_head_strip = sorted(set(_string_list(_require(mod, "_OPT_HEAD_STRIP"), "_OPT_HEAD_STRIP")))
@@ -373,6 +380,8 @@ def extract_rules(mod) -> dict:
         "opt_name_skip": opt_name_skip,
         "why_reasons": why_reasons,
         "alternatives": alternatives,
+        "summary": summary,
+        "fact_labels": fact_labels,
     }
 
 

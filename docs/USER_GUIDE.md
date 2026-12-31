@@ -56,6 +56,10 @@ assistant: That mismatch is consistent with the BOM being read as part of the fi
 `python3 nextmsg.py transcript.txt` prints:
 
 ```
+THERE IS STILL AN UNSOLVED ERROR
+  The error: Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\ufeffid' i
+  What to do: Send this message so it fixes the error first.
+
 STATE: unresolved_error
 YOUR CALL: no
 
@@ -63,17 +67,17 @@ MESSAGE:
 The error is still open (Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\ufeffid' i) — fix the root cause first. Use the Python standard library only - no pandas, no Flask, no extra packages.
 
 WHY:
-  - turn 3: "Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\" — error signal with no later resolution
-  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — standing rule: Use the Python standard library only - no pandas, 
-  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — standing rule: Keep the existing endpoint names /upload and /heal
+  - turn 3: "Uploading a CSV saved with a UTF-8 BOM fails. The first header key arrives as '\" — an error came up and nothing later says it is fixed
+  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — you set this rule: Use the Python standard library only - no pandas, 
+  - turn 1: "I'm building a small FastAPI CSV upload service. Use the Python standard library" — you set this rule: Keep the existing endpoint names /upload and /heal
 
 CONSTRAINTS CARRIED:
   - turn 1: Use the Python standard library only - no pandas, no Flask, no extra packages
   - turn 1: Keep the existing endpoint names /upload and /health exactly as they are
 
 ALTERNATIVES:
-  - Ask for the full traceback if it is truncated.
-  - Paste the error verbatim and let it retry.
+  - Show me the full error message.
+  - Explain what caused the error before you change anything.
   - Continue.
 ```
 
@@ -141,14 +145,15 @@ copilot.microsoft.com.
    back to the bundled offline engine).
 2. Open `chrome://extensions` (or `edge://extensions`), enable **Developer
    mode**, choose **Load unpacked**, and select the `extension/` folder.
-3. Open a supported chat, click the extension icon, and press **Analyze Active
-   AI Chat**. The popup shows the state, turn count, the **Full Prompt
-   (Recommended)** and **Quick Next Message** tabs, why, constraints,
-   alternatives, violations and security alerts.
-4. **Insert into AI Chat** writes the text into the composer without sending
-   it. **Copy** copies the text. **Side Panel** opens the same UI in the side
-   panel. On an unsupported page, use **Analyze Paste** and paste a transcript
-   manually.
+3. Open a supported chat and click the extension icon. The top of the popup
+   says in plain words what happened, shows the lines it is based on, and says
+   what to do. **Message to send** has a **Short** and a **Detailed** version.
+   When the AI asks you to choose, the popup offers the answers and leaves the
+   choice to you. **How this was worked out** holds the technical details.
+4. **Insert into chat** writes the text into the composer without sending it.
+   **Copy** copies the text. **Side panel** opens the same UI beside the chat.
+   On an unsupported page, open **Paste a chat instead** and press
+   **Analyze pasted chat**.
 
 The development manifest pins an extension ID (`key`), allows the loopback
 bridge on `127.0.0.1:8765` / `localhost:8765`, and is not the package you

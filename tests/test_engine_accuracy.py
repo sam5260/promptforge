@@ -18,7 +18,7 @@ import nextmsg  # noqa: E402
 
 HARNESS = ROOT / "tests" / "parity" / "public_run.js"
 NODE = shutil.which("node")
-FIELDS = ("state", "your_call", "message", "violations", "decisions", "why",
+FIELDS = ("state", "summary", "your_call", "message", "violations", "decisions", "why",
           "alternatives", "recommended_mode", "turn_count",
           "constraints_carried", "compiled_prompt")
 
@@ -149,6 +149,21 @@ CHATS = {
     "guard_no_object": (
         "user: Fix the footer. Don't change anything else.\n"
         "assistant: Fixed the footer. I also changed the header."),
+    "ask_or": (
+        "user: build me a todo api\n"
+        "assistant: Should I use Postgres or SQLite for storage?"),
+    "choice_answered": (
+        "user: build me a todo api\n"
+        "assistant: Should I use Postgres or SQLite for storage?\n"
+        "user: SQLite please\n"
+        "assistant: Good choice."),
+    "ask_missed": (
+        "user: Show me the test output.\n"
+        "assistant: The design is simple."),
+    "approve_step": (
+        "user: Plan the move.\n"
+        "assistant: Backups are ready. Next I'll run the migration."),
+    "new_task": "user: New task: write the docs for the billing service.",
     # typo tolerance the extension engine used to lack
     "typo_rule": (
         "user: Nveer touch the inventory table. Add a report.\n"
@@ -250,6 +265,58 @@ class TestKeptRules(AccuracyCase):
                 self.assertTrue(self.broke(cid))
 
 
+class TestPlainSummary(AccuracyCase):
+    JARGON = ("constraint", "violation", "broke_rule", "unverified",
+              "turn ", "standing", "transcript")
+
+    def facts(self, cid):
+        return {f["label"]: f["text"]
+                for f in self.cards[cid]["summary"]["facts"]}
+
+    def test_each_situation_has_its_own_summary(self):
+        for cid, kind in (
+                ("guard_broke_beside_untouched", "rule_broken"),
+                ("ask_missed", "ask_missed"),
+                ("guard_not_fixed", "unresolved_error"),
+                ("kept_did_not", "unverified_work"),
+                ("ask_or", "decide"), ("open_which", "decide"),
+                ("guard_proceed", "permission"),
+                ("approve_step", "approve_step"),
+                ("resolved_trick", "no_reply"),
+                ("choice_answered", "stated_next_step"),
+                ("new_task", "big_new_task"),
+                ("resolved_solved", "no_reply"),
+                ("narrative_only", "continue")):
+            with self.subTest(cid):
+                self.assertEqual(self.cards[cid]["summary"]["kind"], kind)
+
+    def test_broken_rule_shows_the_rule_and_the_sentence_that_broke_it(self):
+        self.assertEqual(self.facts("guard_no_object"), {
+            "Your rule": "Don't change anything else",
+            "What the AI said": "I also changed the header."})
+        self.assertEqual(
+            self.facts("guard_broke_without_asking")["What the AI said"],
+            "I edited config.py without asking.")
+
+    def test_decision_offers_answers_but_picks_none(self):
+        self.assertEqual(self.cards["ask_or"]["summary"]["choices"],
+                         ["Go with Postgres.", "Go with SQLite."])
+        self.assertEqual(self.cards["open_destructive"]["summary"]["choices"],
+                         ["Yes, go ahead.", "No, don't do that."])
+        self.assertEqual(self.cards["open_which"]["summary"]["choices"], [])
+
+    def test_wording_has_no_engine_terms(self):
+        for cid, card in self.cards.items():
+            s = card["summary"]
+            text = " ".join([s["headline"], s["todo"]]
+                            + [f["label"] for f in s["facts"]]
+                            + [w["reason"].split(":")[0] for w in card["why"]]
+                            + card["alternatives"]).lower()
+            for word in self.JARGON:
+                with self.subTest(case=cid, word=word):
+                    self.assertNotIn(word, text)
+
+
 class TestErrorSignals(AccuracyCase):
     def test_failure_as_a_topic_is_not_an_error(self):
         self.assertNotEqual(self.cards["essay_failure"]["state"],
@@ -323,6 +390,9 @@ class TestExtensionEngineAgrees(AccuracyCase):
         js = js_cards()
         for cid, py in self.cards.items():
             for field in FIELDS:
+                # a new task uses the local builder, which only Python has
+                if field == "compiled_prompt" and py["state"] == "big_new_task":
+                    continue
                 with self.subTest(case=cid, field=field):
                     self.assertEqual(py[field], js[cid][field])
 

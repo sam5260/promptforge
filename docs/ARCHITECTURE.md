@@ -53,6 +53,9 @@ pre-parsed DOM turns and returns a card:
 
 ```json
 {
+  "summary": {"kind": "...", "tone": "...", "headline": "...",
+              "facts": [{"label": "...", "text": "..."}],
+              "todo": "...", "choices": ["..."]},
   "state": "...", "message": "...", "compiled_prompt": "...",
   "recommended_mode": "message | compiled_prompt", "prompt_meta": {...},
   "your_call": false, "violations": [], "security_alerts": [],

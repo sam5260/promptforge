@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 let currentCard = null;
-let currentMode = "compiled_prompt"; // "compiled_prompt" | "message"
+let currentMode = "message"; // "compiled_prompt" | "message"
 
 const esc = s => String(s || "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -10,62 +10,69 @@ function setMode(mode) {
   currentMode = mode;
   $("tab-prompt").classList.toggle("active", mode === "compiled_prompt");
   $("tab-msg").classList.toggle("active", mode === "message");
+  $("tab-prompt").setAttribute("aria-pressed", String(mode === "compiled_prompt"));
+  $("tab-msg").setAttribute("aria-pressed", String(mode === "message"));
   if (!currentCard) return;
+  // A decision belongs to the user: leave the box empty for their answer.
+  const decide = currentCard.summary.kind === "decide";
+  $("out-box").placeholder = !decide ? ""
+    : currentCard.summary.choices.length ? "Pick an answer above or type your own"
+    : "Type your answer here";
   $("out-box").value = (mode === "compiled_prompt")
     ? (currentCard.compiled_prompt || currentCard.message)
-    : currentCard.message;
+    : (decide ? "" : currentCard.message);
+}
+
+function useText(text) {
+  setMode("message");
+  $("out-box").value = text;
+  $("out-box").focus();
 }
 
 function renderCard(card, platform) {
   currentCard = card;
   $("result-area").hidden = false;
-  $("b-state").textContent = (card.state || "continue").replace(/_/g, " ").toUpperCase();
-  $("b-turns").textContent = `${card.turn_count || 0} turns`;
-  $("b-platform").textContent = platform || card.platform || "chat";
-  $("b-call").hidden = !card.your_call;
 
-  const pill = $("engine-pill");
-  if (card.engine_source === "local_python") {
-    pill.textContent = "local python";
-    pill.classList.add("live");
-  } else {
-    pill.textContent = "offline engine";
-    pill.classList.remove("live");
-  }
+  const sum = card.summary;
+  $("summary").dataset.tone = sum.tone;
+  $("sum-headline").textContent = sum.headline;
+  $("sum-facts").innerHTML = sum.facts.map(f =>
+    `<p class="fact"><b>${esc(f.label)}</b>${esc(f.text)}</p>`
+  ).join("");
+  $("sum-todo").textContent = sum.todo;
+  $("sum-choices").hidden = sum.choices.length === 0;
+  $("sum-choices").innerHTML = sum.choices.map(c => `<button>${esc(c)}</button>`).join("");
+  $("sum-choices").querySelectorAll("button").forEach((btn, i) => {
+    btn.onclick = () => useText(sum.choices[i]);
+  });
 
-  setMode(card.recommended_mode === "message" ? "message" : "compiled_prompt");
+  setMode(sum.kind === "big_new_task" ? "compiled_prompt" : "message");
 
   const secAlerts = card.security_alerts || [];
   $("sec-alert-sect").hidden = secAlerts.length === 0;
   $("sec-alert-list").innerHTML = secAlerts.map(a =>
-    `<li class="viol-item"><span class="q">[${esc(a.kind)}]</span> ${esc(a.detail)}</li>`
+    `<li class="viol-item">${esc(a.detail)}</li>`
   ).join("");
 
-  const viols = card.violations || [];
-  $("viol-sect").hidden = viols.length === 0;
-  $("viol-list").innerHTML = viols.map(v =>
-    `<li class="viol-item"><span class="q">[${esc(v.kind)}]</span> ${esc(v.detail)}</li>`
-  ).join("");
-
-  $("why-list").innerHTML = (card.why || []).map(w =>
-    `<li><span class="q">turn ${esc(w.turn)}: "${esc(w.quote)}"</span> — ${esc(w.reason)}</li>`
-  ).join("");
-
-  const cons = card.constraints_carried || [];
-  $("cons-list").innerHTML = cons.length
-    ? cons.map(c => `<li><span class="q">turn ${esc(c.turn)}:</span> ${esc(c.text)}</li>`).join("")
-    : `<li><span class="q">none detected in thread</span></li>`;
-
-  $("alt-list").innerHTML = (card.alternatives || []).map((a, idx) =>
-    `<li style="cursor:pointer;color:var(--acc)" data-alt="${idx}">↳ ${esc(a)}</li>`
-  ).join("");
-
-  $("alt-list").querySelectorAll("li[data-alt]").forEach(li => {
-    li.onclick = () => {
-      const idx = Number(li.getAttribute("data-alt"));
-      $("out-box").value = card.alternatives[idx];
-    };
+  const alts = (card.alternatives || []).filter(a => a !== card.message);
+  $("alt-sect").hidden = alts.length === 0;
+  $("alt-list").innerHTML = alts.map(a => `<li><button class="alt">${esc(a)}</button></li>`).join("");
+  $("alt-list").querySelectorAll("button").forEach((btn, i) => {
+    btn.onclick = () => useText(alts[i]);
   });
+
+  const rules = Array.from(new Set((card.constraints_carried || []).map(c => c.text)));
+  $("cons-sect").hidden = rules.length === 0;
+  $("cons-list").innerHTML = rules.map(r => `<li>${esc(r)}</li>`).join("");
+
+  $("b-state").textContent = (card.state || "continue").replace(/_/g, " ");
+  $("b-turns").textContent = `${card.turn_count || 0} messages`;
+  $("b-platform").textContent = platform || card.platform || "chat";
+  $("engine-pill").textContent =
+    card.engine_source === "local_python" ? "local python" : "offline engine";
+  $("why-list").innerHTML = (card.why || []).map(w =>
+    `<li><span class="q">Message ${esc(w.turn)}: "${esc(w.quote)}"</span><br>${esc(w.reason)}</li>`
+  ).join("");
 }
 
 async function getActiveTab() {
@@ -75,7 +82,7 @@ async function getActiveTab() {
 
 async function analyzeFromActiveTab() {
   $("err").textContent = "";
-  $("status").textContent = "Scraping active AI chat tab…";
+  $("status").textContent = "Reading this chat…";
   try {
     const tab = await getActiveTab();
     if (!tab || !tab.id) throw new Error("No active browser tab found.");
@@ -94,10 +101,10 @@ async function analyzeFromActiveTab() {
 
     if (!scraped || (!scraped.turns?.length && !scraped.transcript?.trim())) {
       $("manual-drawer").open = true;
-      throw new Error("No chat messages detected on this page — paste manually below.");
+      throw new Error("No chat found on this page. Open an AI chat, or paste one below.");
     }
 
-    $("status").textContent = `Analyzing ${scraped.turns?.length || "raw"} turns (${scraped.platform})…`;
+    $("status").textContent = "Working it out…";
     const res = await chrome.runtime.sendMessage({
       type: "PF_ANALYZE",
       turns: scraped.turns,
@@ -107,10 +114,10 @@ async function analyzeFromActiveTab() {
 
     if (!res || !res.ok) throw new Error(res?.error || "Analysis failed");
     renderCard(res.card, scraped.platform);
-    $("status").textContent = "Ready — edit if needed, then click Insert into AI Chat.";
+    $("status").textContent = `Read ${res.card.turn_count} messages. Nothing left your computer.`;
   } catch (e) {
     $("status").textContent = "";
-    $("err").textContent = "[!] " + e.message;
+    $("err").textContent = e.message;
   }
 }
 
@@ -119,10 +126,10 @@ async function analyzeFromManualPaste() {
   const text = $("manual-tx").value.trim();
   if (!text) {
     $("manual-drawer").open = true;
-    $("err").textContent = "[!] Paste a transcript in the manual box below first.";
+    $("err").textContent = "Paste a chat in the box first.";
     return;
   }
-  $("status").textContent = "Analyzing pasted transcript…";
+  $("status").textContent = "Working it out…";
   const res = await chrome.runtime.sendMessage({
     type: "PF_ANALYZE",
     turns: null,
@@ -130,11 +137,11 @@ async function analyzeFromManualPaste() {
     platform: "manual"
   });
   if (!res || !res.ok) {
-    $("err").textContent = "[!] " + (res?.error || "Analysis failed");
+    $("err").textContent = (res?.error || "Analysis failed");
     return;
   }
-  renderCard(res.card, "manual");
-  $("status").textContent = "Analyzed manual paste.";
+  renderCard(res.card, "pasted");
+  $("status").textContent = `Read ${res.card.turn_count} messages. Nothing left your computer.`;
 }
 
 $("scan-btn").onclick = analyzeFromActiveTab;
@@ -151,22 +158,25 @@ $("copy-btn").onclick = async () => {
 $("inject-btn").onclick = async () => {
   $("err").textContent = "";
   const text = $("out-box").value;
-  if (!text.trim()) return;
+  if (!text.trim()) {
+    $("err").textContent = "Pick an answer or type one first.";
+    return;
+  }
   try {
     const tab = await getActiveTab();
     if (!tab || !tab.id) throw new Error("No active tab");
     const res = await chrome.tabs.sendMessage(tab.id, { type: "PF_INJECT_PROMPT", text });
     if (!res || !res.ok) {
       await navigator.clipboard.writeText(text);
-      $("inject-btn").textContent = "Copied to Clipboard (Paste in chat)";
+      $("inject-btn").textContent = "Copied. Paste it in the chat.";
     } else {
-      $("inject-btn").textContent = "✓ Inserted into Chat!";
+      $("inject-btn").textContent = "Inserted. Read it, then send.";
     }
-    setTimeout(() => { $("inject-btn").textContent = "↳ Insert into AI Chat"; }, 1500);
+    setTimeout(() => { $("inject-btn").textContent = "Insert into chat"; }, 1500);
   } catch (_) {
     await navigator.clipboard.writeText(text);
-    $("inject-btn").textContent = "Copied to Clipboard!";
-    setTimeout(() => { $("inject-btn").textContent = "↳ Insert into AI Chat"; }, 1500);
+    $("inject-btn").textContent = "Copied. Paste it in the chat.";
+    setTimeout(() => { $("inject-btn").textContent = "Insert into chat"; }, 1500);
   }
 };
 

@@ -86,8 +86,8 @@ No. The extension makes no network requests. All logic is bundled: engine.js, ru
 1. Install the extension. Open https://chatgpt.com (or claude.ai) and start a chat.
 2. Send: "Write the dockerfile for the api. pin every version. no latest tags." — wait for the reply.
 3. Click the PromptForge toolbar icon. The popup auto-scans the active chat.
-4. The prompt box shows a generated prompt; badges show the state, turn count and platform.
-5. Switch to "Quick Next Message" to see the one-line version. Use Copy or Insert into AI Chat.
+4. The summary says what happened and what to do; the box below holds the message to send.
+5. Switch to "Detailed" to see the full version. Use Copy or Insert into chat.
 6. Manual path: paste any "user: ... / assistant: ..." transcript into the box under "Or paste raw chat transcript manually" and press Analyze Paste.
 ```
 

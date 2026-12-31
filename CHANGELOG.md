@@ -16,6 +16,15 @@ Professionalization pass after the `v2.0.0` tag (`d87e554`): documentation
 suite, audit migration, GitHub presentation, CI validation and licensing. Not
 part of that tag; ships in the next commit/tag on `master`.
 
+### Changed
+
+- Results are written for people: the card has a `summary` (what happened, the
+  evidence, what to do), shown first in the popup, on `/next` and in the CLI.
+  Technical details moved into "How this was worked out".
+- When the AI asks for a decision, the popup offers the possible answers as
+  buttons and leaves the message empty until the user picks or types one.
+- Every alternative is now a message that can be sent as it is.
+
 ### Fixed
 
 - Next-message engine (`nextmsg.py` and `extension/engine.js`), all covered by
