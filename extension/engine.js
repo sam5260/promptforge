@@ -10,7 +10,7 @@
 
   const REQUIRED_PATTERN_NAMES = [
     "ROLE_RE", "ROLE_HEADING_RE", "ERROR_RE", "RESOLVE_RE", "CLAIM_RE",
-    "VERIFY_RE", "PENDING_RE", "BIG_RE", "CONTINUE_RE", "STEP_RE",
+    "VERIFY_RE", "PENDING_RE", "BIG_RE", "CONTINUE_RE", "STEP_RE", "AGENT_STEP_RE",
     "CONSTR_RE", "DIRECTIVE_RE", "GENERIC_ACTION_RE", "NEG_CLAUSE_RE",
     "_NEG_WORD_RE", "_ALWAYS_RE", "_CHOICE_DO_RE", "_OPT_ALT_RE",
     "_OPT_SPLIT_RE",
@@ -19,7 +19,8 @@
     "ERROR_HARD_RE", "TECH_RE", "_NEGATED_TAIL_RE", "NOW_STEP_RE",
     "_PROCEED_Q_RE", "_FENCE_BLOCK_RE", "_NOT_RULE_RE", "_NARRATIVE_RE",
     "_HI_NEG_RE", "_HI_ONLY_RE", "_HI_CLAUSE_RE", "_HI_OBJ_TAIL_RE",
-    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_NOT_DONE_RE", "_YES_NO_Q_RE", "_REVOKE_RE",
+    "_REPLY_CLAUSE_RE", "_REPLY_NEG_RE", "_REVOKE_LEAD_RE", "_NOT_DONE_RE", "_YES_NO_Q_RE",
+    "_WORK_RE", "_OPEN_ENDED_RE", "_DELIVER_RE", "_HARMLESS_INVISIBLE_RE", "_REVOKE_RE",
     "_ALLOW_RE", "_REVOKE_BLOCK_RE", "_ASK_TAIL_RE"
   ];
 
@@ -186,6 +187,8 @@
       alternatives: doc.alternatives,
       summary: doc.summary || {},
       factLabels: doc.fact_labels || {},
+      alertText: doc.alert_text || {},
+      pastIrregular: doc.past_irregular || {},
       promptInjection,
       secretPatterns
     };
@@ -216,11 +219,9 @@
   function sanitizeUntrustedText(text) {
     if (!text) return ["", 0];
     const s = String(text);
-    const count = matchCount(R.patterns._INVISIBLE_INJECTION_RE, s);
-    const cleaned = count
-      ? replaceAll(R.patterns._INVISIBLE_INJECTION_RE, s, "")
-      : s;
-    return [cleaned, count];
+    const count = matchCount(R.patterns._INVISIBLE_INJECTION_RE,
+      replaceAll(R.patterns._HARMLESS_INVISIBLE_RE, s, ""));
+    return [replaceAll(R.patterns._INVISIBLE_INJECTION_RE, s, ""), count];
   }
 
   function scrub(text) {
@@ -246,7 +247,7 @@
       alerts.push({
         kind: "unicode_smuggling_stripped",
         turn: 0,
-        detail: "Stripped " + strippedChars + " invisible Bidi/Zero-Width/ASCII-Tag characters (Trojan Source / Unicode smuggling defense)."
+        detail: strippedChars + " " + R.alertText.unicode_smuggling_stripped
       });
     }
     for (const t of turns) {
@@ -259,8 +260,8 @@
             kind: spec.kind,
             turn: t.index || 0,
             role: t.role || "unknown",
-            detail: "Suspicious '" + spec.kind + "' pattern in turn " +
-              (t.index || 0) + " (" + t.role + "): \"" + snippet + "\""
+            detail: "Message " + (t.index || 0) + " has " +
+              R.alertText[spec.kind] + ": \"" + snippet + "\""
           });
         }
       }
@@ -270,13 +271,26 @@
 
   // ------------------------------------------------------------- splitting
 
+  // text of a turn object; API logs store it as a list of parts
+  function turnBody(raw) {
+    let body = raw.text || raw.content || "";
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      body = body.parts || body.text || "";
+    }
+    if (Array.isArray(body)) {
+      body = body.map(p => (p && typeof p === "object") ? p.text : p)
+        .filter(p => typeof p === "string").join("\n");
+    }
+    return String(body);
+  }
+
   function normalizeTurns(turns) {
     const out = [];
     for (const raw of turns || []) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const r = String(raw.role || "user").trim().toLowerCase();
       const role = R.roleMap[r] || (r === "assistant" ? "assistant" : "user");
-      const body = String(raw.text || raw.content || "").trim();
+      const body = turnBody(raw).trim();
       if (body) out.push({ role, text: body });
     }
     out.forEach((t, i) => { t.index = i + 1; });
@@ -384,15 +398,22 @@
     return hit;
   }
 
-  // a resolving word that is not negated ("still not fixed")
-  function resolves(text) {
-    const re = R.patterns.RESOLVE_RE;
+  // a thread about code or a system, not a poem or a recipe
+  function isTechnical(turns) {
+    return turns.some(t => R.patterns.TECH_RE.test(t.text) ||
+      R.patterns._WORK_RE.test(t.text));
+  }
+
+  // a match that is not negated ("still not fixed", "not verified")
+  function unnegated(re, text) {
     for (const m of String(text).matchAll(new RegExp(re.source, re.flags + "g"))) {
       const before = text.slice(Math.max(0, m.index - 40), m.index);
       if (!R.patterns._NEGATED_TAIL_RE.test(before)) return true;
     }
     return false;
   }
+
+  function resolves(text) { return unnegated(R.patterns.RESOLVE_RE, text); }
 
   // "Now add rate limiting" -> "add rate limiting"
   function nowStep(text) {
@@ -642,6 +663,7 @@
       }
     }
     if (out.length) return out.slice(0, 6);
+    if (R.patterns._OPEN_ENDED_RE.test(posing)) return [];
     // last resort: proper nouns in the posing sentence + nearby offers.
     // A sentence-initial capital is grammar, not a name; an interrogative
     // or politeness lead ("Please Did you run the tests?") is neither.
@@ -799,7 +821,7 @@
     if (!content.length) return true;
     const hits = content.filter(c => typoMatch(reply, c) !== null).length;
     if (hits / content.length >= 0.6) return true;
-    if (hits && (R.patterns.VERIFY_RE.test(reply) ||
+    if (hits && (unnegated(R.patterns.VERIFY_RE, reply) ||
                  R.patterns.PENDING_RE.test(reply))) return true;
     if (verbClaimed(ask, reply)) return true;
     return false;
@@ -807,11 +829,30 @@
 
   function pastTense(verb) {
     const v = String(verb).trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(R.pastIrregular, v)) {
+      return R.pastIrregular[v];
+    }
+    if (/^[^aeiou]*[aeiou][^aeiouwxy]$/.test(v)) return v + v[v.length - 1] + "ed";
     if (v.endsWith("y") && cpLen(v) > 2 && !"aeiou".includes(Array.from(v)[cpLen(v) - 2])) {
       return v.slice(0, -1) + "ied";
     }
     if (v.endsWith("e")) return v + "d";
     return v + "ed";
+  }
+
+  // "used Redis" for a rule on a short verb, where the object must follow
+  // the verb: "used csv instead of Redis" is fine
+  function didTo(done, head, named) {
+    const ws = words(done);
+    const stop = ["instead", "rather", "not", "no", "without", "over"];
+    for (let i = 0; i < ws.length; i++) {
+      if (ws[i] !== pastTense(head)) continue;
+      for (const nxt of ws.slice(i + 1, i + 5)) {
+        if (stop.includes(nxt)) break;
+        if (named.some(n => nxt.startsWith(n))) return true;
+      }
+    }
+    return false;
   }
 
   function checkViolations(turns, constraints, state) {
@@ -825,11 +866,14 @@
       const laText = la.text;
       const claimLike = R.patterns.CLAIM_RE.test(laText) ||
         R.patterns.GENERIC_ACTION_RE.test(laText);
-      for (const ask of askSentences(lu.text)) {
+      // a poem or a recipe is its own answer; only work can be skipped
+      const asks = isTechnical(turns) && !R.patterns._DELIVER_RE.test(laText)
+        ? askSentences(lu.text) : [];
+      for (const ask of asks) {
         const hits = words(ask).filter(w => cpLen(w) >= 4 &&
           !R.weakWords.has(w) && askWordHit(laText, w)).length;
         if (covered(ask, laText)) continue;
-        if (claimLike && hits >= 1) continue;
+        if (hits >= (claimLike ? 1 : 2)) continue;
         out.push({
           kind: "ignored_ask",
           detail: cpSlice(ask, 80),
@@ -865,6 +909,9 @@
         let obj = negParts[2].split(",")[0].trim();
         obj = obj.split(/\s+\u2014\s+/)[0].trim();
         const parts = obj.trim() ? obj.trim().split(/\s+/) : [];
+        if (parts.length > 1 && ["to", "with"].includes(parts[0].toLowerCase())) {
+          parts.shift(); // "never write to prod.db"
+        }
         let cut = parts.length;
         for (let i = 0; i < parts.length; i++) {
           if (R.objDirWords.has(parts[i].toLowerCase())) { cut = i; break; }
@@ -880,9 +927,17 @@
         }
         const named = objectTokens(obj).filter(w => !R.genericObjects.has(w));
         const content = contentTokens(obj);
-        const objHit = (content.length ? content : named)
+        let objHit = (content.length ? content : named)
           .some(w => typoMatch(done, w) !== null);
         if (R.genericHeads.has(head) && named.length && !objHit) headHit = false;
+        if (cpLen(head) < 4 && didTo(done, head, named)) headHit = true;
+        // "updated cache.py" is not "ran two caches": a generic edit breaks
+        // a run/use rule only when it names the whole object
+        if (head === "run" || head === "use") {
+          objHit = objHit && named.every(w => typoMatch(done, w) !== null);
+        }
+        if (head === "run" && !words(done).some(w =>
+          ["run", "ran", "runs", "running"].includes(w))) objHit = false;
         if (headHit || (R.patterns.GENERIC_ACTION_RE.test(done) && objHit)) {
           out.push({
             kind: "broke_rule",
@@ -950,8 +1005,8 @@
         return !turns.some(t => t.index > e && resolves(t.text));
       },
       unverified_work: () => Boolean(
-        laAfterLu && R.patterns.CLAIM_RE.test(la.text) &&
-        !R.patterns.VERIFY_RE.test(la.text)),
+        laAfterLu && isTechnical(turns) && R.patterns.CLAIM_RE.test(la.text) &&
+        !unnegated(R.patterns.VERIFY_RE, la.text)),
       open_question: () => {
         if (!laAfterLu) return false;
         const lines = splitLines(la.text).filter(l => l.trim());
@@ -960,7 +1015,7 @@
         return isQuestion(last) || last.endsWith("?");
       },
       stated_next_step: () => {
-        if (laAfterLu && R.patterns.STEP_RE.test(la.text)) return true;
+        if (laAfterLu && R.patterns.AGENT_STEP_RE.test(la.text)) return true;
         if (!lu) return false;
         if (decision.resolved_by_turn === lu.index) return true;
         if (R.patterns.CONTINUE_RE.test(lu.text)) return false;
@@ -998,9 +1053,9 @@
     return m ? m[1].replace(/\s+/g, " ").trim() : "the last change";
   }
 
-  function stepSentence(text) {
+  function stepSentence(text, pattern) {
     for (const sent of sentences(text)) {
-      if (R.patterns.STEP_RE.test(sent)) {
+      if ((pattern || R.patterns.STEP_RE).test(sent)) {
         return sent.replace(/^(?:and\s+)?next\s*(?:[:,]\s*|\s+)(?:(?:i|we)(?:['\u2019]ll| will)\s+)?/i, "").trim();
       }
     }
@@ -1492,15 +1547,15 @@
         if (dirs.length) {
           msg = msg.replace(/\.+$/, "") + " \u2014 and " + dirs.join(", ") + ".";
         } else if (c0) {
-          msg = msg.replace(/\.+$/, "") + " " +
+          msg = msg.replace(/\.+$/, "") + ". " +
             sentenceCase(c0.replace(/\.+$/, "")) + ".";
         }
         return msg;
       }
       const pending = Boolean(la && R.patterns.PENDING_RE.test(la.text));
       if (la && lu && la.index > lu.index &&
-          R.patterns.STEP_RE.test(la.text)) {
-        const step = stepSentence(la.text);
+          R.patterns.AGENT_STEP_RE.test(la.text)) {
+        const step = stepSentence(la.text, R.patterns.AGENT_STEP_RE);
         if (step) {
           let msg = "Go ahead \u2014 " + step.replace(/\.+$/, "") + ".";
           if (c0) msg += " " + c0 + ".";
@@ -1517,7 +1572,7 @@
               msg = msg.replace(/\.+$/, "") + " \u2014 and " +
                 dirs.join(", ") + ".";
             } else {
-              msg = msg.replace(/\.+$/, "") + " " +
+              msg = msg.replace(/\.+$/, "") + ". " +
                 sentenceCase(c0.replace(/\.+$/, "")) + ".";
             }
           }
@@ -1525,7 +1580,7 @@
         }
       }
       if (la) {
-        const step = stepSentence(la.text);
+        const step = stepSentence(la.text, R.patterns.AGENT_STEP_RE);
         if (step) {
           let msg = "Go ahead \u2014 " + step.replace(/\.+$/, "") + ".";
           if (c0) msg += " " + c0 + ".";
@@ -1572,7 +1627,7 @@
         const lu = lastUser(turns);
         const la = lastAssistant(turns);
         if (la && (!lu || la.index > lu.index) &&
-            R.patterns.STEP_RE.test(la.text)) {
+            R.patterns.AGENT_STEP_RE.test(la.text)) {
           add(la.index, "the AI said this comes next");
         } else if (lu) {
           add(lu.index, R.whyReasons[state][0]);
@@ -1662,9 +1717,9 @@
                (!la || lu.index > la.index)) {
       key = "no_reply";
     } else if (state === "stated_next_step" && la && lu && la.index > lu.index &&
-               R.patterns.STEP_RE.test(la.text)) {
+               R.patterns.AGENT_STEP_RE.test(la.text)) {
       key = "approve_step";
-      fact("step", stepSentence(la.text) || la.text);
+      fact("step", stepSentence(la.text, R.patterns.AGENT_STEP_RE) || la.text);
     } else if (state === "unresolved_error") {
       fact("error", errorExcerpt(turns, errorTurn(turns) || 0));
     } else if (state === "unverified_work" && la) {
@@ -1723,7 +1778,7 @@
 
     sections.push("\n## Output Contract");
     sections.push("- Execute directly with zero filler or restatement of these instructions.");
-    sections.push("- Honor every standing constraint listed above.");
+    if (constraints.length) sections.push("- Honor every standing constraint listed above.");
     sections.push("- Provide concrete verification evidence (diff, command output, or test result) before marking complete.");
 
     const recMode = (state === "big_new_task" || state === "unresolved_error" ||
@@ -1750,7 +1805,7 @@
       const cleaned = [];
       for (const t of turns) {
         if (t && typeof t === "object" && !Array.isArray(t)) {
-          const rawTxt = String(t.text || t.content || "");
+          const rawTxt = turnBody(t);
           const [cleanTxt, nStripped] = sanitizeUntrustedText(rawTxt);
           strippedTotal += nStripped;
           cleaned.push(Object.assign({}, t, { text: scrub(cleanTxt) }));

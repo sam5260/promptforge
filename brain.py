@@ -286,7 +286,8 @@ def slot_prefs(spec_id, as_of=None):
                 "SELECT norm, sample, count, last_seen_ts FROM events "
                 "WHERE kind='slot_override' AND spec_id=?", (spec_id,)):
             if _decayed(row["count"], row["last_seen_ts"], now) >= AUTO_APPLY:
-                out[row["norm"]] = row["sample"]
+                # the learner stores "failure cost" for the slot failure_cost
+                out[row["norm"].replace(" ", "_")] = row["sample"]
     return {k: v for k, v in out.items() if v}
 
 

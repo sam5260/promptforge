@@ -7,13 +7,15 @@
 
   function detectPlatform() {
     const h = location.hostname.toLowerCase();
-    if (h.includes("chatgpt.com") || h.includes("openai.com")) return "chatgpt";
-    if (h.includes("claude.ai")) return "claude";
-    if (h.includes("gemini.google.com")) return "gemini";
-    if (h.includes("deepseek.com")) return "deepseek";
-    if (h.includes("perplexity.ai")) return "perplexity";
-    if (h.includes("grok.com") || h.includes("x.com")) return "grok";
-    if (h.includes("copilot.microsoft.com")) return "copilot";
+    // the site or a subdomain of it: "netflix.com" is not "x.com"
+    const on = site => h === site || h.endsWith("." + site);
+    if (on("chatgpt.com") || on("openai.com")) return "chatgpt";
+    if (on("claude.ai")) return "claude";
+    if (on("gemini.google.com")) return "gemini";
+    if (on("deepseek.com")) return "deepseek";
+    if (on("perplexity.ai")) return "perplexity";
+    if (on("grok.com") || on("x.com")) return "grok";
+    if (on("copilot.microsoft.com")) return "copilot";
     return "generic";
   }
 
@@ -27,7 +29,14 @@
       "[style*='display:none'], [style*='display: none'], [style*='visibility:hidden'], " +
       "[style*='opacity:0'], [style*='opacity: 0'], [style*='font-size:0'], [style*='font-size: 0']"
     ).forEach(n => n.remove());
-    const raw = (clone.innerText || clone.textContent || "").trim();
+    // A detached clone has no layout, so its text runs paragraphs, headings
+    // and code blocks together. Put the line breaks back.
+    clone.querySelectorAll(
+      "p, div, h1, h2, h3, h4, h5, h6, li, ul, ol, pre, blockquote, table, tr, section, article, header, footer, hr"
+    ).forEach(n => { n.prepend("\n"); n.append("\n"); });
+    clone.querySelectorAll("br").forEach(n => n.append("\n"));
+    clone.querySelectorAll("td, th").forEach(n => n.append(" "));
+    const raw = (clone.textContent || "").replace(/\n\s*\n/g, "\n\n").trim();
     // Strip invisible Bidi overrides / zero-width chars
     return raw.replace(/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, "");
   }
@@ -65,9 +74,11 @@
 
     // Tier 2: Claude.ai (.font-user-message / .font-claude-message or data-testid)
     if (platform === "claude") {
-      const claudeNodes = document.querySelectorAll(
+      const allClaudeNodes = Array.from(document.querySelectorAll(
         '[data-testid="user-message"], .font-user-message, .font-claude-message, .font-claude-response'
-      );
+      ));
+      const claudeNodes = allClaudeNodes.filter(
+        n => !allClaudeNodes.some(o => o !== n && o.contains(n)));
       if (claudeNodes.length > 0) {
         claudeNodes.forEach(node => {
           const isUser = node.matches('[data-testid="user-message"], .font-user-message');

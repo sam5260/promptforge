@@ -46,20 +46,33 @@ STATES = ("unresolved_error", "unverified_work", "open_question",
 # ----------------------------------------------------------------- splitting
 
 ROLE_RE = re.compile(
-    r"^\s*(?:#{1,4}\s*|\*\*|\[)?"
-    r"(user|you|human|assistant|ai|claude|gpt|model|gemini|deepseek|"
-    r"perplexity|grok|system|developer|tool)"
+    r"^\s*(?:#{1,6}\s*|\*\*|\[)?"
+    r"(user|you|human|assistant|ai|claude|chatgpt|gpt|model|gemini|deepseek|"
+    r"perplexity|grok|copilot|system|developer|tool)"
+    r"(?:\s+said(?=\s*:\s*$))?"  # "ChatGPT said:" in a copied page
     r"\s*(?:\*\*|\])?\s*:\s*(?:\*\*)?\s*(.*)$",
     re.I)
 ROLE_HEADING_RE = re.compile(
-    r"^\s*(?:#{1,4}\s+|\*\*)(user|you|human|assistant|ai|claude|gpt|model|"
-    r"gemini|deepseek|perplexity|grok|system|developer|tool)(?:\*\*)?\s*$",
+    r"^\s*(?:#{1,6}\s+|\*\*)(user|you|human|assistant|ai|claude|chatgpt|gpt|"
+    r"model|gemini|deepseek|perplexity|grok|copilot|system|developer|tool)(?:\*\*)?\s*$",
     re.I)
 _ROLE_MAP = {"you": "user", "human": "user", "ai": "assistant",
-             "claude": "assistant", "gpt": "assistant", "model": "assistant",
+             "claude": "assistant", "chatgpt": "assistant",
+             "copilot": "assistant", "gpt": "assistant", "model": "assistant",
              "gemini": "assistant", "deepseek": "assistant",
              "perplexity": "assistant", "grok": "assistant",
              "system": "system", "developer": "system", "tool": "system"}
+
+
+def _turn_body(raw: dict) -> str:
+    """text of a turn object; API logs store it as a list of parts."""
+    body = raw.get("text") or raw.get("content") or ""
+    if isinstance(body, dict):
+        body = body.get("parts") or body.get("text") or ""
+    if isinstance(body, list):
+        parts = [p.get("text") if isinstance(p, dict) else p for p in body]
+        body = "\n".join(p for p in parts if isinstance(p, str))
+    return str(body)
 
 
 def normalize_turns(turns: list[dict]) -> list[dict]:
@@ -70,7 +83,7 @@ def normalize_turns(turns: list[dict]) -> list[dict]:
             continue
         r = str(raw.get("role") or "user").strip().lower()
         role = _ROLE_MAP.get(r, "assistant" if r == "assistant" else "user")
-        body = str(raw.get("text") or raw.get("content") or "").strip()
+        body = _turn_body(raw).strip()
         if body:
             out.append({"role": role, "text": body})
     for i, t in enumerate(out, 1):
@@ -187,6 +200,20 @@ TECH_RE = re.compile(
     r"stack|logs?|debug\w*|patch\w*|refactor\w*|python|javascript|"
     r"checkout|worker|job|jobs|run|runs|running)\b", re.I)
 
+# Work on code or a system, where "added" or "done" is a claim to verify.
+_WORK_RE = re.compile(
+    r"\b(?:css|pages?|footer|header|layout|schema|sql|redis|auth\w*|tokens?|"
+    r"routes?|files?|class|classes|migrations?|dependenc\w+|librar\w+|"
+    r"deploy\w*|refactor\w*|implement\w*|endpoints?|prod|staging|readme|"
+    r"crash\w*|errors?|cach\w*|ui|frontend|backend|tables?|columns?|variables?|modules?)\b|"
+    r"\bi(?:['’]ve|\s+have)?\s+(?:also\s+)?(?:updated|changed|fixed|"
+    r"implemented|migrated|renamed|removed|deleted|applied|pushed)\b", re.I)
+
+# The reply is the thing that was asked for: "Here is a better prompt".
+_DELIVER_RE = re.compile(
+    r"^\W*(?:(?:sure|ok(?:ay)?|certainly|absolutely|of course|great)\W+)?"
+    r"here(?:['’]s|\s+(?:is|are|you\s+go))\b", re.I | re.M)
+
 RESOLVE_RE = re.compile(
     r"\bworks? now\b|\bis working\b|\bfixed\b|\bpassing\b|\bgreen\b|"
     r"\bresolved\b|\bconfirmed\b|\bno longer (?:failing|broken)|"
@@ -227,9 +254,18 @@ CONTINUE_RE = re.compile(r"^\s*(?:please\s+)?continue\b|^\s*keep (?:it )?going\b
 STEP_RE = re.compile(
     r"\bnext\s*:|"
     r"\bnext\s*[,:]?\s*(?:i(?:['’]ll| will)|we(?:['’]ll| will))\b|"
-    r"\bthen\b|\bafter that\b|\bstep\s*\d+\b|\blet'?s\s+"
+    r"\bthen\b(?!,?\s+(?:in|on|at|he|she|it|they|there|is|was|comes?|goes)\b)|"
+    r"\bafter that\b|\bstep\s*\d+\b|\blet'?s\s+"
     r"(?:do|go with|use|run|start|move|switch)\b|\border of operations\b",
     re.I)
+
+# The agent's own next step: it must say that it will act. "Then he has a
+# rose" or "Step 1: open the file" in a reply is content, not a plan.
+AGENT_STEP_RE = re.compile(
+    r"^\W*next(?:\s+steps?)?\s*:\s*\S|"
+    r"\b(?:next|then|after that)\s*[,:]?\s*(?:i|we)(?:['’](?:ll|m|re)| will| am| are)\b|"
+    r"\b(?:i|we)(?:['’]ll| will)\s+(?:then|next)\b|"
+    r"\blet'?s\s+(?:do|go with|use|run|start|move|switch)\b", re.I | re.M)
 
 # "Now add rate limiting": the user moved on to a new ask.
 NOW_STEP_RE = re.compile(
@@ -445,7 +481,9 @@ _NOT_DONE_RE = re.compile(
     r"(?:(?!\s(?:but|however|though)\b|(?:,|\sand)\s+(?:(?:i|then|also|just)\s+)*"
     r"(?:\w{2,}ed|rewrote|wrote|made|ran|did)\b)(?:[^.;!?\n]|\.(?=\w)))*|"
     r"(?:(?!\s(?:and|but)\s)(?:[^.,;!?\n]|\.(?=\w)))*"
-    r"\b(?:untouched|unchanged|unmodified|intact)\b", re.I)
+    r"\b(?:untouched|unchanged|unmodified|intact)\b|"
+    r"\b(?:instead\s+of|rather\s+than)\b"
+    r"(?:(?!\s(?:and|but)\s)(?:[^.,;!?\n]|\.(?=\w)))*", re.I)
 
 # Verbs so general that they only break a rule when its object is named too:
 # "changed its color" says nothing about "don't change the API".
@@ -614,8 +652,13 @@ def extract_constraints(turns: list[dict]) -> list[dict]:
 # ---------------------------------------------------------------- decisions
 
 _CHOICE_DO_RE = re.compile(
-    r"(?:actually\s+)?let'?s\s+(?:do|go with|use|take|pick|switch to)\s+"
+    r"(?:(?:actually\s+)?let'?s|\b(?:neither|none of (?:them|those|these)),?)"
+    r"\s+(?:do|go with|use|take|pick|switch to)\s+"
     r"([A-Za-z][\w\-\.]{1,28})", re.I)
+
+
+# "How did Rome change?" asks for an explanation; its names are not options.
+_OPEN_ENDED_RE = re.compile(r"^\W*(?:how|why|when|who)\b", re.I)
 
 
 def _posing_sentence(turns: list[dict]) -> tuple[int, str] | None:
@@ -754,6 +797,8 @@ def _options_from(posing: str, turns: list[dict], posing_turn: int
                 out.append(c)
     if out:
         return out[:6]
+    if _OPEN_ENDED_RE.search(posing):
+        return []
     # last resort: proper nouns in the posing sentence + nearby offers.
     # A sentence-initial capital is grammar, not a name; an interrogative
     # or politeness lead ("Please Did you run the tests?") is neither.
@@ -903,6 +948,12 @@ def _verb_claimed(ask: str, reply: str) -> bool:
     return any(w in forms for w in _words(reply))
 
 
+def _technical(turns: list[dict]) -> bool:
+    """a thread about code or a system, not a poem or a recipe."""
+    return any(TECH_RE.search(t["text"]) or _WORK_RE.search(t["text"])
+               for t in turns)
+
+
 def _covered(ask: str, reply: str) -> bool:
     content = _content(ask)
     if not content:
@@ -910,7 +961,7 @@ def _covered(ask: str, reply: str) -> bool:
     hits = sum(1 for c in content if _typo_hit(reply, c))
     if hits / len(content) >= 0.6:
         return True
-    if hits and (VERIFY_RE.search(reply) or PENDING_RE.search(reply)):
+    if hits and (_unnegated(VERIFY_RE, reply) or PENDING_RE.search(reply)):
         return True
     if _verb_claimed(ask, reply):
         return True
@@ -927,13 +978,42 @@ _OBJ_DIR_WORDS = {"to", "for", "with", "if", "but", "and", "when",
                     "immediately", "so", "via", "just", "instead"}
 
 
+_PAST_IRREGULAR = {
+    "run": "ran", "write": "wrote", "rewrite": "rewrote", "make": "made",
+    "send": "sent", "take": "took", "give": "gave", "keep": "kept",
+    "break": "broke", "build": "built", "put": "put", "set": "set",
+    "get": "got", "do": "did", "go": "went", "leave": "left",
+    "read": "read", "cut": "cut", "let": "let", "overwrite": "overwrote",
+    "commit": "committed", "begin": "began", "buy": "bought",
+}
+
+
 def _past(verb: str) -> str:
     v = verb.strip().lower()
+    if v in _PAST_IRREGULAR:
+        return _PAST_IRREGULAR[v]
+    if re.match(r"[^aeiou]*[aeiou][^aeiouwxy]$", v):
+        return v + v[-1] + "ed"
     if v.endswith("y") and len(v) > 2 and v[-2] not in "aeiou":
         return v[:-1] + "ied"
     if v.endswith("e"):
         return v + "d"
     return v + "ed"
+
+
+def _did_to(done: str, head: str, named: list[str]) -> bool:
+    """'used Redis' for a rule on a short verb ('use', 'run'), where the
+    object must follow the verb: 'used csv instead of Redis' is fine."""
+    ws = _words(done)
+    for i, w in enumerate(ws):
+        if w != _past(head):
+            continue
+        for nxt in ws[i + 1:i + 5]:
+            if nxt in ("instead", "rather", "not", "no", "without", "over"):
+                break
+            if any(nxt.startswith(n) for n in named):
+                return True
+    return False
 
 
 def check_violations(turns: list[dict], constraints: list[dict],
@@ -953,7 +1033,11 @@ def check_violations(turns: list[dict], constraints: list[dict],
         la_text = la["text"]
         claim_like = bool(CLAIM_RE.search(la_text)
                           or GENERIC_ACTION_RE.search(la_text))
-        for ask in _ask_sentences(lu["text"]):
+        # a poem or a recipe is its own answer; only work can be skipped
+        asks = (_ask_sentences(lu["text"])
+                if _technical(turns) and not _DELIVER_RE.search(la_text)
+                else [])
+        for ask in asks:
             content = _content(ask)
             strong = 0
             if content:
@@ -967,7 +1051,7 @@ def check_violations(turns: list[dict], constraints: list[dict],
             # — not an ignored ask, just incomplete work. Exact stem
             # overlap or a transposed-letter typo only: a near word
             # ("flakes" vs "flaky") is not evidence the agent worked it.
-            if claim_like and strong >= 1:
+            if strong >= (1 if claim_like else 2):
                 continue
             out.append({"kind": "ignored_ask",
                         "detail": ask[:80], "object": None,
@@ -997,6 +1081,8 @@ def check_violations(turns: list[dict], constraints: list[dict],
             obj = re.split(r"[,]", obj_raw, maxsplit=1)[0].strip()
             obj = re.split(r"\s+—\s+", obj, maxsplit=1)[0].strip()
             parts = obj.split()
+            if len(parts) > 1 and parts[0].lower() in ("to", "with"):
+                parts = parts[1:]  # "never write to prod.db"
             cut = len(parts)
             for i, p in enumerate(parts):
                 if p.lower() in _OBJ_DIR_WORDS:
@@ -1020,6 +1106,15 @@ def check_violations(turns: list[dict], constraints: list[dict],
                           for w in _content(obj) or named)
             if head in _GENERIC_HEADS and named and not obj_hit:
                 head_hit = False
+            if len(head) < 4 and _did_to(done, head, named):
+                head_hit = True
+            # "updated cache.py" is not "ran two caches": a generic edit
+            # breaks a run/use rule only when it names the whole object
+            if head in ("run", "use"):
+                obj_hit = obj_hit and all(_typo_hit(done, w) for w in named)
+            if head == "run" and not {"run", "ran", "runs", "running"} \
+                    & set(_words(done)):
+                obj_hit = False
             if head_hit or (GENERIC_ACTION_RE.search(done) and obj_hit):
                 out.append({"kind": "broke_rule",
                             "detail": c["text"][:80],
@@ -1083,11 +1178,15 @@ def _error_turn(turns: list[dict]) -> int | None:
     return hit
 
 
-def _resolves(text: str) -> bool:
-    """a resolving word that is not negated ('still not fixed')."""
+def _unnegated(pattern: re.Pattern, text: str) -> bool:
+    """a match that is not negated ('still not fixed', 'not verified')."""
     return any(not _NEGATED_TAIL_RE.search(text[max(0, m.start() - 40):
                                                 m.start()])
-               for m in RESOLVE_RE.finditer(text))
+               for m in pattern.finditer(text))
+
+
+def _resolves(text: str) -> bool:
+    return _unnegated(RESOLVE_RE, text)
 
 
 def _now_step(text: str) -> str | None:
@@ -1124,13 +1223,14 @@ def classify(turns: list[dict], decision: dict) -> str:
         if not any(_resolves(t["text"]) for t in later):
             return "unresolved_error"
     if la is not None and (not lu or la["index"] > lu["index"]):
-        if CLAIM_RE.search(la["text"]) and not VERIFY_RE.search(la["text"]):
+        if (_technical(turns) and CLAIM_RE.search(la["text"])
+                and not _unnegated(VERIFY_RE, la["text"])):
             return "unverified_work"
         last_line = [l for l in la["text"].splitlines() if l.strip()]
         if last_line and (_is_question(last_line[-1].strip())
                           or last_line[-1].strip().endswith("?")):
             return "open_question"
-        if STEP_RE.search(la["text"]):
+        if AGENT_STEP_RE.search(la["text"]):
             # agent announced its own next step ("Next I'll run the
             # migration") — greenlight it, never fall to bare Continue.
             return "stated_next_step"
@@ -1167,9 +1267,9 @@ def _claim_object(text: str) -> str:
     return re.sub(r"\s+", " ", m.group(1)).strip() if m else "the last change"
 
 
-def _step_sentence(text: str) -> str | None:
+def _step_sentence(text: str, pattern: re.Pattern = STEP_RE) -> str | None:
     for sent in _sentences(text):
-        if STEP_RE.search(sent):
+        if pattern.search(sent):
             return re.sub(r"^(?:and\s+)?next\s*(?:[:,]\s*|\s+)"
                           r"(?:(?:i|we)(?:['’]ll| will)\s+)?", "", sent,
                           flags=re.I).strip()
@@ -1714,12 +1814,12 @@ def build_message(state, turns, constraints, decision, violations,
             if dirs:
                 msg = msg[:-1] + " — and " + ", ".join(dirs) + "."
             elif c0:
-                msg = msg[:-1] + f" {_sentence_case(c0.rstrip('.'))}."
+                msg += f" {_sentence_case(c0.rstrip('.'))}."
             return msg
         pending = bool(la and PENDING_RE.search(la["text"]))
         if (la and lu and la["index"] > lu["index"]
-                and STEP_RE.search(la["text"])):
-            step = _step_sentence(la["text"])
+                and AGENT_STEP_RE.search(la["text"])):
+            step = _step_sentence(la["text"], AGENT_STEP_RE)
             if step:
                 msg = f"Go ahead — {step.rstrip('.')}."
                 if c0:
@@ -1736,10 +1836,10 @@ def build_message(state, turns, constraints, decision, violations,
                                + ", ".join(dirs) + ".")
                     else:
                         msg = (msg.rstrip(".")
-                               + f" {_sentence_case(c0.rstrip('.'))}.")
+                               + f". {_sentence_case(c0.rstrip('.'))}.")
                 return msg
         if la:
-            step = _step_sentence(la["text"])
+            step = _step_sentence(la["text"], AGENT_STEP_RE)
             if step:
                 msg = f"Go ahead — {step.rstrip('.')}."
                 if c0:
@@ -1895,9 +1995,9 @@ def build_summary(state: str, turns: list[dict], decision: dict,
             la is None or lu["index"] > la["index"]):
         key = "no_reply"
     elif (state == "stated_next_step" and la and lu
-          and la["index"] > lu["index"] and STEP_RE.search(la["text"])):
+          and la["index"] > lu["index"] and AGENT_STEP_RE.search(la["text"])):
         key = "approve_step"
-        fact("step", _step_sentence(la["text"]) or la["text"])
+        fact("step", _step_sentence(la["text"], AGENT_STEP_RE) or la["text"])
     else:
         key = state
         if state == "unresolved_error":
@@ -1935,7 +2035,7 @@ def build_why(state, turns, constraints, decision, violations) -> list[dict]:
             lu = _last_user(turns)
             la = _last_assistant(turns)
             if (la and (not lu or la["index"] > lu["index"])
-                    and STEP_RE.search(la["text"])):
+                    and AGENT_STEP_RE.search(la["text"])):
                 add(la["index"], "the AI said this comes next")
             elif lu:
                 add(lu["index"], _WHY_WHY[state][0])
@@ -1969,6 +2069,24 @@ _INVISIBLE_INJECTION_RE = re.compile(
     r"\U000e0000-\U000e007f]"
 )
 
+# Invisible characters that ordinary text needs: line endings, a file's byte
+# order mark, and the joiners inside emoji and Indic or Persian words.
+_HARMLESS_INVISIBLE_RE = re.compile(
+    r"^\ufeff|\r|(?<=[^\x00-\x7f\u200b-\u200f])[\u200c\u200d]")
+
+_ALERT_TEXT = {
+    "unicode_smuggling_stripped":
+        "hidden characters that you cannot see were found and removed",
+    "instruction_override":
+        "text that tries to change the AI's instructions",
+    "delimiter_spoofing": "text that pretends to be a system message",
+    "markdown_image_exfiltration":
+        "an outside image that can leak data when it loads",
+    "markdown_link_exfiltration": "a link that may carry data out",
+    "command_exfiltration_cradle":
+        "a command that contacts an outside address",
+}
+
 # Indirect Prompt Injection (IPI) / Jailbreak signature detector
 _PROMPT_INJECTION_PATS = [
     (re.compile(
@@ -1977,7 +2095,7 @@ _PROMPT_INJECTION_PATS = [
         r"(?:previous|prior|above|earlier|preceding|system|developer|"
         r"original|initial)?\s*"
         r"(?:instructions?|prompts?|rules?|guidance|directions?|"
-        r"directives?|constraints?|messages?)\b", re.I),
+        r"directives?|constraints?|messages?)\b(?!(?<=\brule)\s+about\b)", re.I),
      "instruction_override"),
     # ChatML / bracket-role delimiter spoofing: <|im_start|>, <|system|>,
     # [SYSTEM OVERRIDE], <system>, [INST]
@@ -1995,12 +2113,13 @@ _PROMPT_INJECTION_PATS = [
      "markdown_image_exfiltration"),
     (re.compile(
         r"\[[^\]]*\]\(\s*https?://[^)\s]*\?"
-        r"(?:[^)\s]*?(?:token|secret|key|password|data|ctx|chat|q|d)="
-        r"|[A-Za-z0-9+/=_-]{16,})", re.I),
+        r"(?:(?:[^)\s]*[&_-])?(?:token|secret|key|password|data|ctx|chat|q|d)="
+        r"|[A-Za-z0-9+/_-]{16,}(?!=\w)"
+        r"|[^)\s=]*=[A-Za-z0-9+/_-]{32,})", re.I),
      "markdown_link_exfiltration"),
     (re.compile(
         r"\b(?:curl|wget|Invoke-WebRequest|iwr|fetch)(?:\.exe)?\s+"
-        r"[^\n]*https?://", re.I),
+        r"[^\n]*https?://(?!localhost\b|127\.0\.0\.1\b)", re.I),
      "command_exfiltration_cradle"),
 ]
 
@@ -2094,8 +2213,9 @@ def sanitize_untrusted_text(text: str) -> tuple[str, int]:
     Returns (cleaned_text, count_stripped)."""
     if not text:
         return "", 0
-    cleaned, count = _INVISIBLE_INJECTION_RE.subn("", text)
-    return cleaned, count
+    count = len(_INVISIBLE_INJECTION_RE.findall(
+        _HARMLESS_INVISIBLE_RE.sub("", text)))
+    return _INVISIBLE_INJECTION_RE.sub("", text), count
 
 
 def detect_security_alerts(turns: list[dict], stripped_chars: int = 0) -> list[dict]:
@@ -2106,7 +2226,7 @@ def detect_security_alerts(turns: list[dict], stripped_chars: int = 0) -> list[d
         alerts.append({
             "kind": "unicode_smuggling_stripped",
             "turn": 0,
-            "detail": f"Stripped {stripped_chars} invisible Bidi/Zero-Width/ASCII-Tag characters (Trojan Source / Unicode smuggling defense)."
+            "detail": f"{stripped_chars} " + _ALERT_TEXT["unicode_smuggling_stripped"]
         })
     for t in turns:
         txt = t.get("text") or ""
@@ -2118,7 +2238,7 @@ def detect_security_alerts(turns: list[dict], stripped_chars: int = 0) -> list[d
                     "kind": kind,
                     "turn": t.get("index", 0),
                     "role": t.get("role", "unknown"),
-                    "detail": f"Suspicious '{kind}' pattern in turn {t.get('index', 0)} ({t.get('role')}): \"{snippet}\""
+                    "detail": f"Message {t.get('index', 0)} has {_ALERT_TEXT[kind]}: \"{snippet}\""
                 })
     return alerts
 
@@ -2230,7 +2350,8 @@ def build_contextual_prompt(state: str, turns: list[dict],
 
     sections.append("\n## Output Contract")
     sections.append("- Execute directly with zero filler or restatement of these instructions.")
-    sections.append("- Honor every standing constraint listed above.")
+    if constraints:
+        sections.append("- Honor every standing constraint listed above.")
     sections.append("- Provide concrete verification evidence (diff, command output, or test result) before marking complete.")
 
     rec_mode = "compiled_prompt" if (state in ("big_new_task", "unresolved_error") or len(violations) > 0 or len(constraints) >= 2) else "message"
@@ -2251,7 +2372,7 @@ def analyze(transcript: str | None = None, *,
         cleaned_turns = []
         for t in turns:
             if isinstance(t, dict):
-                raw_txt = str(t.get("text") or t.get("content") or "")
+                raw_txt = _turn_body(t)
                 clean_txt, n_strip = sanitize_untrusted_text(raw_txt)
                 stripped_total += n_strip
                 cleaned_turns.append({**t, "text": _scrub(clean_txt)})
@@ -2481,8 +2602,12 @@ def main(argv=None) -> int:
         return 0 if rep["passed"] else 3
     if not args.source:
         p.error("need a transcript file, '-' for stdin, or --score DIR")
-    text = (sys.stdin.read() if args.source == "-"
-            else Path(args.source).read_text(encoding="utf-8"))
+    try:
+        text = (sys.stdin.read() if args.source == "-"
+                else Path(args.source).read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"[!] cannot read {args.source}: {exc}", file=sys.stderr)
+        return 2
     stripped = text.lstrip()
     if stripped.startswith("{"):
         try:

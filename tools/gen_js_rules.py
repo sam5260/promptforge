@@ -48,6 +48,7 @@ REQUIRED_PATTERNS = (
     "BIG_RE",
     "CONTINUE_RE",
     "STEP_RE",
+    "AGENT_STEP_RE",
     "CONSTR_RE",
     "DIRECTIVE_RE",
     "GENERIC_ACTION_RE",
@@ -78,6 +79,10 @@ REQUIRED_PATTERNS = (
     "_REPLY_NEG_RE",
     "_REVOKE_LEAD_RE",
     "_YES_NO_Q_RE",
+    "_WORK_RE",
+    "_OPEN_ENDED_RE",
+    "_DELIVER_RE",
+    "_HARMLESS_INVISIBLE_RE",
     "_NOT_DONE_RE",
     "_REVOKE_RE",
     "_ALLOW_RE",
@@ -100,6 +105,8 @@ REQUIRED_CONSTANTS = (
     "_ALTS",
     "_SUMMARY",
     "_FACT_LABELS",
+    "_ALERT_TEXT",
+    "_PAST_IRREGULAR",
     "_PROMPT_INJECTION_PATS",
     "_SECRET_PATS",
     "classify",
@@ -382,6 +389,9 @@ def extract_rules(mod) -> dict:
         "alternatives": alternatives,
         "summary": summary,
         "fact_labels": fact_labels,
+        "alert_text": dict(sorted(_require(mod, "_ALERT_TEXT").items())),
+        "past_irregular": dict(
+            sorted(_require(mod, "_PAST_IRREGULAR").items())),
     }
 
 

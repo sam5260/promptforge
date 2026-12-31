@@ -29,6 +29,17 @@ class TestRanking(unittest.TestCase):
         self.assertEqual(context_parser.rank_specs(""), [])
         self.assertEqual(context_parser.rank_specs("tell me a joke about cats"), [])
 
+    def test_everyday_words_do_not_pick_an_audit_template(self):
+        for text in ("make a login form for my bakery website",
+                     "write a poem for my family",
+                     "a training plan for my marathon",
+                     "business plan for a cloud kitchen",
+                     "write docs for the billing api",
+                     "ideas for passive income",
+                     "explain the network effect"):
+            with self.subTest(text):
+                self.assertEqual(context_parser.rank_specs(text), [])
+
 
 class TestParse(unittest.TestCase):
     def test_parse_happy_path(self):
@@ -87,6 +98,13 @@ class TestConstraints(unittest.TestCase):
         self.assertIn("negative", pol)
         self.assertIn("positive", pol)
         self.assertEqual(len(out), 2)
+
+    def test_markers_are_whole_words(self):
+        self.assertEqual(context_parser.extract_constraints(
+            "Nevertheless we continued. Delays were unavoidable today."), [])
+
+    def test_feature_line_fills_the_feature_slot(self):
+        self.assertEqual(context_parser.slot_for_key("Feature"), "feature")
 
     def test_tiny_and_huge_sentences_skipped(self):
         out = context_parser.extract_constraints("ok. " + "x" * 400)

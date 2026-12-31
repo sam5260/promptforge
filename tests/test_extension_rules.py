@@ -181,6 +181,8 @@ class TestExtensionWiring(unittest.TestCase):
         self.assertIn("X-PromptForge-Client", bg)
         self.assertIn('data.card.engine_source = "local_python"', bg)
         self.assertIn("PFEngine.analyze(turns, rawTranscript)", bg)
+        self.assertIn("data.card.summary", bg)
+        self.assertIn("AbortSignal.timeout", bg)
         for leaked in ("Traceback", "ModuleNotFoundError", "new topic",
                        "ERROR_RE", "errorRe", "resolveRe", "const claimRe"):
             self.assertNotIn(leaked, bg)
@@ -243,6 +245,8 @@ class El {
     for (const k of this.children) { const kc = k.cloneNode(); kc.parent = c; c.children.push(kc); }
     return c;
   }
+  prepend(text) { this.text = text + this.text; }
+  append(text) { const k = new El("#text", {}, [], text); k.parent = this; this.children.push(k); }
   remove() {
     if (!this.parent) return;
     const i = this.parent.children.indexOf(this);
@@ -251,6 +255,7 @@ class El {
   }
   contains(n) { let cur = n; while (cur) { if (cur === this) return true; cur = cur.parent; } return false; }
   querySelectorAll(sel) { return queryAll(this, sel); }
+  matches(sel) { return sel.split(",").map(parseCompound).some(p => matches(this, p)); }
   querySelector(sel) { return queryAll(this, sel)[0] || null; }
 }
 Object.defineProperty(El.prototype, "innerText", { get() { return this.textContent; } });
@@ -358,6 +363,19 @@ if (chatgpt.turns.map(t => t.role).join(",") !== "user,assistant,user,assistant"
 if (chatgpt.turns[0].text !== "Keep every explanation under three sentences.") throw new Error("chatgpt user text: " + chatgpt.turns[0].text);
 if (/Log in for a more personalized/.test(chatgpt.turns[1].text)) throw new Error("chatgpt assistant leaked upsell: " + chatgpt.turns[1].text);
 
+// Headings, paragraphs, lists and code blocks must not run together.
+const rich = scrape("chatgpt.com", new El("main", {}, [
+  new El("div", { "data-message-author-role": "assistant" }, [
+    new El("p", {}, [], "He has a rose."),
+    new El("h2", {}, [], "Advanced prompt"),
+    new El("ul", {}, [new El("li", {}, [], "Keep the model."), new El("li", {}, [], "Generate a test.")]),
+    new El("pre", {}, [new El("code", {}, [], "anime couple")]),
+    new El("p", {}, [new El("strong", {}, [], "One"), new El("span", {}, [], " note")]),
+  ]),
+]));
+const richLines = rich.turns[0].text.split("\n").filter(Boolean).join("|");
+if (richLines !== "He has a rose.|Advanced prompt|Keep the model.|Generate a test.|anime couple|One note") throw new Error("blocks glued: " + richLines);
+
 // Legacy ChatGPT DOM (data-message-author-role) must keep working.
 const chatgptLegacy = scrape("chatgpt.com", new El("main", {}, [
   new El("div", { "data-message-author-role": "user" }, [], "Legacy question"),
@@ -399,6 +417,16 @@ if (gemini.turns.map(t => t.role).join(",") !== "user,assistant,user,assistant")
 if (gemini.turns[0].text !== "Keep every explanation under three sentences.") throw new Error("gemini user text: " + JSON.stringify(gemini.turns[0].text));
 if (gemini.turns[2].text !== "Explain machine learning.") throw new Error("gemini user2 text: " + JSON.stringify(gemini.turns[2].text));
 if (/You said|Gemini said/.test(gemini.turns.map(t => t.text).join(" "))) throw new Error("gemini leaked screen-reader labels: " + JSON.stringify(gemini.turns));
+// Claude nests one matching node in another; each message is read once.
+const claude = scrape("claude.ai", new El("main", {}, [
+  new El("div", { "data-testid": "user-message" }, [
+    new El("div", { class: "font-user-message" }, [], "Name a colour."),
+  ]),
+  new El("div", { class: "font-claude-response" }, [], "Blue."),
+]));
+if (claude.turns.length !== 2) throw new Error("claude: " + JSON.stringify(claude));
+if (scrape("www.netflix.com", new El("main", {}, [])).platform !== "generic") throw new Error("netflix.com read as x.com");
+if (scrape("www.x.com", new El("main", {}, [])).platform !== "grok") throw new Error("x.com");
 console.log("content-script scrape ok", chatgpt.turns.length, chatgptLegacy.turns.length, gemini.turns.length);
 """
         proc = subprocess.run(

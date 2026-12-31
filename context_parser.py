@@ -107,7 +107,7 @@ KEY_SLOTS = {
     "analysisenv": "analysis_env", "env": "analysis_env",
     "objects": "objects", "scopes": "scopes", "authscheme": "auth_scheme",
     "apisc": "api_style", "data": "data", "success": "success",
-    "budget": "budget", "model": "model", "feature": "feature req",
+    "budget": "budget", "model": "model", "feature": "feature",
     "inputs": "inputs", "failure": "failure_cost", "failurecost": "failure_cost",
     "initialaccess": "initial_access", "rolemodel": "role_model",
     "outputaudience": "output_audience", "knownfamily": "known_family",
@@ -130,8 +130,28 @@ TECH_MAP = [
 ]
 
 
+# The security templates write an audit prompt, so the text has to ask about
+# security: "build a login form" and "my cloud bill" do not.
+SECURITY_RE = re.compile(
+    r"(?<!\w)(?:audit\w*|pen-?test\w*|penetration|secur\w+|vuln\w*|exploit\w*|"
+    r"attack\w*|hack\w*|sqli|sql\s+injection|xss|csrf|ssrf|idor|bola|lfi|rce|"
+    r"waf|cve(?:-\d+)*|access\s+control|mass\s+assignment|object-level|"
+    r"misconfig\w*|recon|reconnaissance|osint|open\s+source\s+intelligence|"
+    r"whois|breach\w*|red\s+team\w*|lateral\s+movement|privilege\s+escalation|"
+    r"phishing|ntlm|kerberos|nmap|burp|malware|ransomware|trojan|botnet|"
+    r"c&c|ioc|revers(?:e|ing)\s+engineer\w*|reversing|decompil\w*|"
+    r"disassembl\w*|ghidra|x64dbg|radare2?|crackme|binary\s+ninja|ida\s+pro|"
+    r"threat\w*|bug\s+bounty|scan(?:ning)?)(?!\w)", re.I)
+MIN_AIML_SCORE = 3  # one weak word ("training", "agent") proves nothing
+
+
 def _kw_re(kw):
     return re.compile(r"(?<!\w)" + re.escape(kw).replace(r"\ ", r"\s+") + r"(?!\w)", re.I)
+
+
+def _has_marker(text, markers):
+    """whole words only: "nevertheless" does not say "never"."""
+    return any(_kw_re(m.strip()).search(text) for m in markers)
 
 
 def rank_specs(text):
@@ -139,13 +159,16 @@ def rank_specs(text):
     if not text or not text.strip():
         return []
     hits = []
+    security = bool(SECURITY_RE.search(text))
     for spec_id, words in LEXICON.items():
+        if spec_id.startswith("cyber.") and not security:
+            continue
         matched, score = [], 0
         for kw, w in words:
             if _kw_re(kw).search(text):
                 matched.append(kw)
                 score += w
-        if score:
+        if score >= (1 if spec_id.startswith("cyber.") else MIN_AIML_SCORE):
             hits.append((spec_id, score, matched))
     hits.sort(key=lambda t: (-t[1], t[0]))
     return hits
@@ -160,7 +183,7 @@ def slot_for_key(raw):
     if k in KEY_SLOTS:
         return KEY_SLOTS[k]
     for slot_key, slot in KEY_SLOTS.items():
-        if k and (slot_key.startswith(k) or k.startswith(slot_key)):
+        if min(len(k), len(slot_key)) >= 3 and (slot_key.startswith(k) or k.startswith(slot_key)):
             return slot
     return None
 
@@ -172,11 +195,9 @@ def extract_constraints(text):
         s = raw.strip().strip("-*•> ").strip()
         if len(s) < 8 or len(s) > 300:
             continue
-        low = " " + s.lower() + " "
-        if any(m in low for m in NEG_MARKERS):
+        if _has_marker(s, NEG_MARKERS):
             out.append({"text": s, "polarity": "negative"})
-        elif any(m in low for m in POS_MARKERS) and any(
-                m in low for m in ("always", "must", "ensure", "keep", "prefer")):
+        elif _has_marker(s, POS_MARKERS):
             out.append({"text": s, "polarity": "positive"})
     return out
 
@@ -230,7 +251,7 @@ def detect_slots(text, spec):
     if scope_slot:
         for sent in SENT_SPLIT_RE.split(text):
             s = sent.strip().strip("-*•> ")
-            if 8 <= len(s) <= 300 and any(m in s.lower() for m in SCOPE_MARKERS):
+            if 8 <= len(s) <= 300 and _has_marker(s, SCOPE_MARKERS):
                 put(scope_slot, s, 0.7, "scope sentence detected")
                 break
     return slots

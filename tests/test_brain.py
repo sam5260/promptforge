@@ -164,6 +164,13 @@ class TestCompileWithBrain(unittest.TestCase):
                                    use_brain=True)
         self.assertIn("prod.example.com", res["prompt"])
 
+    def test_learned_slot_with_underscore_is_applied(self):
+        # the learner reads "failure cost" from the prompt line
+        for _ in range(int(brain.AUTO_APPLY)):
+            brain.record("slot_override", "aiml.llm", "failure cost", "high")
+        self.assertEqual(brain.slot_prefs("aiml.llm"),
+                         {"failure_cost": "high"})
+
     def test_explicit_text_beats_learned_pref(self):
         sid = "cyber.web"
         for _ in range(int(brain.AUTO_APPLY)):

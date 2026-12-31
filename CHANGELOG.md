@@ -27,6 +27,10 @@ part of that tag; ships in the next commit/tag on `master`.
 
 ### Fixed
 
+- The extension keeps the line breaks between paragraphs, headings, lists and
+  code blocks when it reads a chat. They used to run together into one line.
+- "Then" in a story or a how-to answer is no longer reported as the AI's next
+  step. The AI has to say that it will do something.
 - Next-message engine (`nextmsg.py` and `extension/engine.js`), all covered by
   `tests/test_engine_accuracy.py`:
   - an error the user says is gone ("that did the trick", "problem solved") is
@@ -48,6 +52,59 @@ part of that tag; ships in the next commit/tag on `master`.
   already did, so learned preferences never reach extension output.
 - The extension engine now matches Python on typo tolerance, fenced code,
   preferences and descriptive "no ..." sentences.
+- Line-by-line re-audit of the whole engine (`nextmsg.py` / `extension/engine.js`,
+  `context_parser.py`, `brain.py`, `forge.py`, `website.py`, the extension's
+  popup/background/content scripts), all covered by new or extended tests:
+  - a content request the AI actually answered ("Show me a recipe", "Write a
+    poem", "Create a study plan") is no longer reported as ignored;
+  - a chat pasted from the page ("You said: / ChatGPT said:", "ChatGPT:",
+    "Copilot:") is split into separate turns instead of read as one message;
+    a JSONL log whose `content` is a list of `{"type":"text","text":...}`
+    parts is read as text instead of stringified;
+  - "I have not verified it yet" / "Not all tests pass yet" no longer count
+    as a verification claim;
+  - broken-rule detection now catches irregular verbs ("Never run
+    migrations" / "I ran the migrations", "Don't use Redis" / "I used
+    Redis"), while "used csv instead of Redis" and "updated cache.py" (no
+    second cache) are still not flagged;
+  - past tense is now grammatical ("wrote", "dropped", "sent", "made", "ran")
+    instead of "writed" / "droped" / "sended"; "never write to prod.db"
+    no longer becomes the accusation's object;
+  - a step sentence joined to a rule gets its own full stop ("...then run
+    the tests. Keep the endpoints unchanged.") instead of running on;
+  - once the user's own open question has been answered by the AI, it no
+    longer blocks the reply as `your_call`; "neither, use MySQL" resolves an
+    either/or question instead of being ignored;
+  - false "suspicious text" alerts are gone for CRLF line endings, a file's
+    BOM, emoji/Hindi joiner characters, `?id=`/`?utm_source=` in ordinary
+    links, `curl http://localhost`, and the user's own "forget the rule
+    about Redis"; alert text now reads in plain language instead of regex
+    jargon;
+  - a thread about a recipe, a poem, an essay or a plain question no longer
+    triggers "run the tests" as if it were unverified code;
+  - `context_parser`: a template needs a security/ML signal, not one weak
+    keyword, so "bakery website login form" no longer picks a cyberattack
+    template; `audit ... for sqli` still picks `cyber.web`. Marker words
+    ("never", "avoid") now require word boundaries so "nevertheless" and
+    "unavoidable" are not misread; the `feature` slot name is corrected;
+  - `brain`: a learned preference for an underscore slot (e.g.
+    `failure_cost`) now actually applies instead of being silently ignored;
+  - the CLI (`nextmsg.py`, `forge.py`) prints a short `[!]` message instead
+    of a Python traceback for a missing file or a permission error;
+  - `website.py`: a wrong-typed JSON field (e.g. a number where text is
+    expected) is a 400, not a 500; `/api/save` rejects a path that uses a
+    trailing dot/space or a `:` stream to slip past a protected directory on
+    Windows; the local server now reports a busy port instead of crashing,
+    and no longer lets a second copy share one silently on Windows;
+  - the compiled prompt no longer tells the AI to "honor every standing
+    constraint" when there are none;
+  - the extension no longer confuses `netflix.com` with `x.com`; nested
+    Claude.ai message nodes are no longer read twice; a popup talking to an
+    old local server with no `summary` now falls back to the offline engine
+    instead of crashing, and the fetch now times out instead of hanging;
+    a failed scan clears the previous result instead of leaving it on
+    screen; the manual-paste box now reports its own errors instead of
+    getting stuck on "Working it out…".
 
 ### Added
 
